@@ -521,13 +521,6 @@
               <div id="citySearchResults"
                 class="hidden absolute left-0 right-0 top-full mt-1 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
             </div>
-            <div class="flex gap-1.5">
-              <input id="coordInput" type="text" placeholder="lat, lng (ej: -32.58, -61.17)"
-                class="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500" />
-              <button id="btnAddCoord" type="button" class="px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-semibold rounded-lg shrink-0 transition">
-                + Coord
-              </button>
-            </div>
           </div>
 
           <!-- Action Row -->
@@ -1468,7 +1461,7 @@
       if (state.waypoints.length === 0) {
         list.innerHTML = `
           <div class="text-center py-8 px-3 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400">
-            Todavía no hay puntos. Buscá una ciudad arriba, ingresá coordenadas o hacé clic en el mapa.
+            Todavía no hay puntos. Buscá una ciudad arriba o hacé clic en el mapa.
           </div>`;
         return;
       }
@@ -1476,36 +1469,26 @@
       list.innerHTML = state.waypoints.map((wp, idx) => {
         const meta = WP_TYPES[wp.type] || WP_TYPES.paso;
         const km = state.legDistancesKm[idx];
-        const kmStr = isFinite(km) ? `${km.toFixed(1)} km` : '—';
-        const elevStr = (wp.elev !== null && isFinite(wp.elev)) ? `${Math.round(wp.elev)} m` : '— m';
+        const kmStr = isFinite(km) ? `${km.toFixed(km >= 100 ? 0 : 1)} km` : '—';
+        const elevStr = (wp.elev !== null && isFinite(wp.elev)) ? `${Math.round(wp.elev)} m` : '';
+        const shortName = String(wp.name || '').split(',')[0].trim() || wp.name;
         return `
-          <div class="group border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-start gap-2.5">
+          <div class="group border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-center gap-1.5">
             <button type="button" data-action="focus" data-id="${wp.id}"
-              class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm"
+              class="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 shadow-sm"
               style="background:${meta.color}" title="Centrar en mapa">${idx + 1}</button>
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center justify-between gap-1">
-                <button type="button" data-action="rename" data-id="${wp.id}" class="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white truncate text-left hover:underline decoration-amber-500 cursor-text" title="Clic para renombrar">${escapeHtml(wp.name)}</button>
-                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 shrink-0">${meta.label}</span>
+            <div class="flex-1 min-w-0 leading-tight">
+              <button type="button" data-action="rename" data-id="${wp.id}" class="block max-w-full font-semibold text-xs text-slate-900 dark:text-white truncate text-left hover:underline decoration-amber-500 cursor-text" title="Clic para renombrar (${escapeHtml(wp.name)})">${escapeHtml(shortName)}</button>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                ${kmStr}${elevStr ? ` • ${elevStr}` : ''}${wp.note ? ` • ${escapeHtml(wp.note)}` : ''}
               </div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                <span>${kmStr}</span>
-                <span>•</span>
-                <span>${elevStr}</span>
-                <span class="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:inline">(${wp.lat.toFixed(3)}, ${wp.lng.toFixed(3)})</span>
-              </div>
-              ${wp.note ? `<div class="text-[11px] text-slate-600 dark:text-slate-300 mt-1 line-clamp-2 bg-slate-50 dark:bg-slate-900/60 rounded px-1.5 py-0.5">${escapeHtml(wp.note)}</div>` : ''}
             </div>
-            <div class="flex flex-col gap-0.5 shrink-0">
-              <div class="flex items-center gap-0.5">
-                <button type="button" data-action="up" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="Subir">▲</button>
-                <button type="button" data-action="down" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === state.waypoints.length - 1 ? 'disabled' : ''} title="Bajar">▼</button>
-              </div>
-              <div class="flex items-center gap-0.5">
-                ${idx < state.waypoints.length - 1 ? `<button type="button" data-action="mid" data-idx="${idx}" class="p-1 rounded hover:bg-sky-50 dark:hover:bg-sky-950/60 text-sky-700 dark:text-sky-400" title="Insertar desvío después">+</button>` : ''}
-                <button type="button" data-action="edit" data-id="${wp.id}" class="p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-950/60 text-amber-700 dark:text-amber-400" title="Editar">✎</button>
-                <button type="button" data-action="del" data-id="${wp.id}" class="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400" title="Eliminar">✕</button>
-              </div>
+            <div class="flex items-center gap-0.5 shrink-0 text-[11px]">
+              <button type="button" data-action="up" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="Subir">▲</button>
+              <button type="button" data-action="down" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === state.waypoints.length - 1 ? 'disabled' : ''} title="Bajar">▼</button>
+              ${idx < state.waypoints.length - 1 ? `<button type="button" data-action="mid" data-idx="${idx}" class="p-1 rounded hover:bg-sky-50 dark:hover:bg-sky-950/60 text-sky-700 dark:text-sky-400" title="Insertar desvío después">+</button>` : ''}
+              <button type="button" data-action="edit" data-id="${wp.id}" class="p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-950/60 text-amber-700 dark:text-amber-400" title="Editar">✎</button>
+              <button type="button" data-action="del" data-id="${wp.id}" class="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400" title="Eliminar">✕</button>
             </div>
           </div>
         `;
@@ -2655,9 +2638,9 @@ ${trkPoints}
           searchResults.querySelectorAll('button[data-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
               const r = items[Number(btn.dataset.idx)];
-              const fullName = r.admin1 ? `${r.name}, ${r.admin1}` : r.name;
+              const cityName = String(r.name || '').split(',')[0].trim();
               addWaypoint({
-                name: fullName,
+                name: cityName,
                 lat: Number(r.latitude.toFixed(5)),
                 lng: Number(r.longitude.toFixed(5)),
                 type: state.waypoints.length === 0 ? 'inicio' : 'paso',
@@ -2668,11 +2651,11 @@ ${trkPoints}
               searchInput.value = '';
               searchResults.classList.add('hidden');
               searchResults.innerHTML = '';
-              showToast(`${fullName} agregado al recorrido`, 'ok');
+              showToast(`${cityName} agregado al recorrido`, 'ok');
             });
           });
         } catch (err) {
-          searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-rose-600 dark:text-rose-400">No se pudo conectar al buscador. Usá coordenadas o clic en el mapa.</div>';
+          searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-rose-600 dark:text-rose-400">No se pudo conectar al buscador. Hacé clic en el mapa.</div>';
         }
       }
 
@@ -2692,25 +2675,6 @@ ${trkPoints}
         if (!searchResults.contains(e.target) && e.target !== searchInput && e.target.id !== 'btnCitySearch') {
           searchResults.classList.add('hidden');
         }
-      });
-
-      // Coordinate add
-      document.getElementById('btnAddCoord').addEventListener('click', () => {
-        const raw = document.getElementById('coordInput').value.trim();
-        const match = raw.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
-        if (!match) {
-          showToast('Formato inválido. Usá: -32.58, -61.17', 'warn');
-          return;
-        }
-        const lat = Number(match[1]);
-        const lng = Number(match[2]);
-        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-          showToast('Coordenadas fuera de rango', 'warn');
-          return;
-        }
-        addWaypoint({ name: `Coord (${lat.toFixed(3)}, ${lng.toFixed(3)})`, lat, lng, type: state.waypoints.length === 0 ? 'inicio' : 'paso', elev: null, note: '' });
-        document.getElementById('coordInput').value = '';
-        showToast('Coordenada agregada', 'ok');
       });
 
       // Reverse / Fit / Clear
