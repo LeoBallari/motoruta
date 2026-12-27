@@ -1377,6 +1377,50 @@
       const modal = document.getElementById('editModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      const nameInput = document.getElementById('editWpName');
+      if (nameInput) {
+        setTimeout(() => { nameInput.focus(); nameInput.select(); }, 30);
+      }
+    }
+
+    function renameWaypoint(id, newName) {
+      const wp = state.waypoints.find(w => w.id === id);
+      if (!wp) return false;
+      const cleaned = String(newName || '').trim();
+      if (!cleaned || cleaned === wp.name) return false;
+      wp.name = cleaned;
+      saveState();
+      renderMarkers();
+      renderWaypointsList();
+      showToast(`Renombrado a "${cleaned}"`, 'ok');
+      return true;
+    }
+
+    function startInlineRename(btn, id) {
+      const wp = state.waypoints.find(w => w.id === id);
+      if (!wp || !btn || !btn.parentNode) return;
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = wp.name;
+      input.className = 'w-full font-semibold text-xs sm:text-sm px-1.5 py-0.5 rounded border border-amber-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500';
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        if (commit) {
+          renameWaypoint(id, input.value);
+        } else {
+          renderWaypointsList();
+        }
+      };
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+      });
+      input.addEventListener('blur', () => finish(true));
+      btn.parentNode.replaceChild(input, btn);
+      input.focus();
+      input.select();
     }
 
     function closeEditModal() {
@@ -1402,6 +1446,7 @@
             <div class="text-slate-500">${meta.label}${wp.elev !== null ? ` • ${Math.round(wp.elev)} m` : ''}</div>
             ${wp.note ? `<div class="mt-1 text-slate-700">${escapeHtml(wp.note)}</div>` : ''}
             <div class="mt-1 text-[10px] text-slate-400">${wp.lat.toFixed(4)}, ${wp.lng.toFixed(4)}</div>
+            <button type="button" onclick="openEditModal('${wp.id}')" class="mt-2 px-2 py-1 rounded bg-amber-500 text-slate-950 font-semibold text-[11px] hover:bg-amber-400">Renombrar / Editar</button>
           </div>
         `);
         marker.on('dragend', (e) => {
@@ -1440,7 +1485,7 @@
               style="background:${meta.color}" title="Centrar en mapa">${idx + 1}</button>
             <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-1">
-                <div class="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(wp.name)}</div>
+                <button type="button" data-action="rename" data-id="${wp.id}" class="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white truncate text-left hover:underline decoration-amber-500 cursor-text" title="Clic para renombrar">${escapeHtml(wp.name)}</button>
                 <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 shrink-0">${meta.label}</span>
               </div>
               <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
@@ -2704,6 +2749,7 @@ ${trkPoints}
         else if (action === 'mid') insertMidpointAfter(Number(btn.dataset.idx));
         else if (action === 'del') removeWaypoint(btn.dataset.id);
         else if (action === 'edit') openEditModal(btn.dataset.id);
+        else if (action === 'rename') startInlineRename(btn, btn.dataset.id);
         else if (action === 'focus') {
           const wp = state.waypoints.find(w => w.id === btn.dataset.id);
           if (wp) map.setView([wp.lat, wp.lng], Math.max(map.getZoom(), 11));
@@ -2718,18 +2764,21 @@ ${trkPoints}
         const id = document.getElementById('editWpId').value;
         const wp = state.waypoints.find(w => w.id === id);
         if (!wp) return;
+        const newLat = Number(document.getElementById('editWpLat').value);
+        const newLng = Number(document.getElementById('editWpLng').value);
+        const coordsChanged = Math.abs(newLat - wp.lat) > 1e-6 || Math.abs(newLng - wp.lng) > 1e-6;
         wp.name = document.getElementById('editWpName').value.trim() || wp.name;
         wp.type = document.getElementById('editWpType').value;
         const elevVal = document.getElementById('editWpElev').value;
         wp.elev = elevVal !== '' ? Number(elevVal) : null;
-        wp.lat = Number(document.getElementById('editWpLat').value);
-        wp.lng = Number(document.getElementById('editWpLng').value);
+        wp.lat = newLat;
+        wp.lng = newLng;
         wp.note = document.getElementById('editWpNote').value.trim();
         closeEditModal();
         saveState();
         renderMarkers();
         renderWaypointsList();
-        scheduleRecalc();
+        if (coordsChanged) scheduleRecalc();
         showToast('Punto actualizado', 'ok');
       });
 
