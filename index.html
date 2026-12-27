@@ -122,6 +122,12 @@
           <span id="themeLabel" class="hidden sm:inline">Oscuro</span>
         </button>
 
+        <button id="btnOpenShare" type="button" title="Compartir link con esta ruta"
+          class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-sm transition">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Compartir</span>
+        </button>
+
         <button id="btnOpenGmaps" type="button" title="Abrir recorrido en Google Maps"
           class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-sm transition">
           <i data-lucide="map" class="w-4 h-4"></i>
@@ -474,6 +480,42 @@
         </button>
       </div>
       <div id="gmapsModalBody" class="p-4 flex flex-col gap-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200 max-h-[75vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Share Link Modal -->
+  <div id="shareModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-5">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="share-2" class="w-4 h-4 text-sky-400"></i>
+          <h3 class="font-bold text-sm">Compartir enlace de la ruta</h3>
+        </div>
+        <button id="btnCloseShare" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 flex flex-col gap-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+        <p class="text-xs text-slate-600 dark:text-slate-300">
+          Toda la ruta (puntos, notas, consumo y mapa) va codificada dentro de este enlace. Al abrirlo en el celular o compartirlo con amigos, <strong>MotoRuta carga el recorrido automáticamente</strong> sin necesidad de subir archivos ni crear cuentas.
+        </p>
+        <div class="flex gap-1.5">
+          <input id="shareUrlInput" type="text" readonly
+            class="flex-1 min-w-0 text-xs px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 select-all" />
+          <button id="btnCopyShareUrl" type="button"
+            class="px-3 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-bold shrink-0 hover:opacity-90 transition">
+            Copiar
+          </button>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span id="shareUrlMeta" class="text-[11px] text-slate-500 dark:text-slate-400"></span>
+          <a id="btnShareWhatsapp" href="#" target="_blank" rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shrink-0">
+            <i data-lucide="message-circle" class="w-4 h-4"></i>
+            Enviar por WhatsApp
+          </a>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1360,6 +1402,10 @@
                 class="flex-1 text-xs font-bold py-1.5 px-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:opacity-90 transition">
                 Cargar
               </button>
+              <button type="button" data-lib-action="share" data-id="${r.id}" title="Compartir link de esta ruta"
+                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition">
+                Link
+              </button>
               <button type="button" data-lib-action="dup" data-id="${r.id}" title="Duplicar como ruta auxiliar"
                 class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition">
                 Auxiliar
@@ -1374,6 +1420,105 @@
     }
 
     // --- Google Maps Navigation Export ---
+    // --- Shareable URL (#ruta=...) Encoding / Decoding ---
+    function encodeRouteToHash(dataObj) {
+      const jsonStr = JSON.stringify({
+        t: dataObj.title || '',
+        n: dataObj.notes || '',
+        l: dataObj.activeLayer || 'topo',
+        m: [
+          Number(dataObj.moto?.avgSpeedKmh) || 85,
+          Number(dataObj.moto?.kmPerLiter) || 22,
+          Number(dataObj.moto?.tankLiters) || 14
+        ],
+        w: (dataObj.waypoints || []).map(wp => [
+          wp.name || '',
+          Number(wp.lat.toFixed(5)),
+          Number(wp.lng.toFixed(5)),
+          wp.type || 'paso',
+          (wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev)) ? Math.round(wp.elev) : null,
+          wp.note || ''
+        ])
+      });
+      const bytes = new TextEncoder().encode(jsonStr);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    function decodeRouteFromHash(hashStr) {
+      if (!hashStr || !hashStr.includes('ruta=')) return null;
+      const match = hashStr.match(/ruta=([A-Za-z0-9\-_]+)/);
+      if (!match) return null;
+      let b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const parsed = JSON.parse(new TextDecoder().decode(bytes));
+      if (!parsed || !Array.isArray(parsed.w)) return null;
+      return {
+        title: typeof parsed.t === 'string' ? parsed.t : 'Ruta compartida',
+        notes: typeof parsed.n === 'string' ? parsed.n : '',
+        activeLayer: (parsed.l && TILE_LAYERS[parsed.l]) ? parsed.l : 'topo',
+        moto: {
+          avgSpeedKmh: Math.max(20, Number(parsed.m?.[0]) || 85),
+          kmPerLiter: Math.max(5, Number(parsed.m?.[1]) || 22),
+          tankLiters: Math.max(3, Number(parsed.m?.[2]) || 14)
+        },
+        waypoints: parsed.w.map((arr, idx) => ({
+          id: 'wp_s_' + idx + '_' + Date.now(),
+          name: arr[0] || `Punto ${idx + 1}`,
+          lat: Number(arr[1]),
+          lng: Number(arr[2]),
+          type: arr[3] || 'paso',
+          elev: (arr[4] !== null && arr[4] !== undefined && isFinite(arr[4])) ? Number(arr[4]) : null,
+          note: arr[5] || ''
+        })).filter(wp => isFinite(wp.lat) && isFinite(wp.lng))
+      };
+    }
+
+    function buildShareUrl(routeObj) {
+      const base = window.location.href.split('#')[0];
+      const encoded = encodeRouteToHash(routeObj);
+      return `${base}#ruta=${encoded}`;
+    }
+
+    function openShareModal(routeObj) {
+      const target = routeObj || state;
+      if (!target.waypoints || target.waypoints.length === 0) {
+        showToast('Agregá al menos 1 punto para compartir el enlace', 'warn');
+        return;
+      }
+      const shareUrl = buildShareUrl(target);
+      const input = document.getElementById('shareUrlInput');
+      input.value = shareUrl;
+      document.getElementById('shareUrlMeta').textContent = `${target.waypoints.length} puntos • ${shareUrl.length} caracteres`;
+      const waText = `Mirá este recorrido en moto (${target.title || 'MotoRuta'}): ${shareUrl}`;
+      document.getElementById('btnShareWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+      const modal = document.getElementById('shareModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      copyTextToClipboard(shareUrl);
+    }
+
+    function loadRouteFromUrlHash() {
+      try {
+        const loaded = decodeRouteFromHash(window.location.hash);
+        if (!loaded) return false;
+        state.title = loaded.title;
+        state.notes = loaded.notes;
+        state.activeLayer = loaded.activeLayer;
+        state.moto = loaded.moto;
+        state.waypoints = loaded.waypoints;
+        saveState();
+        return true;
+      } catch (e) {
+        showToast('El enlace de ruta no es válido o está incompleto', 'warn');
+        return false;
+      }
+    }
+
     function copyTextToClipboard(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
@@ -1981,6 +2126,16 @@ ${trkPoints}
         showToast('Punto actualizado', 'ok');
       });
 
+      // Share link modal
+      document.getElementById('btnOpenShare').addEventListener('click', () => openShareModal(state));
+      document.getElementById('btnCloseShare').addEventListener('click', () => {
+        document.getElementById('shareModal').classList.add('hidden');
+        document.getElementById('shareModal').classList.remove('flex');
+      });
+      document.getElementById('btnCopyShareUrl').addEventListener('click', () => {
+        copyTextToClipboard(document.getElementById('shareUrlInput').value);
+      });
+
       // Google Maps & GPS
       document.getElementById('btnOpenGmaps').addEventListener('click', openGmapsModal);
       document.getElementById('btnCloseGmaps').addEventListener('click', () => {
@@ -2026,6 +2181,8 @@ ${trkPoints}
           renderWaypointsList();
           recalculateRoute(true);
           showToast(`Cargado: ${found.title}`, 'ok');
+        } else if (action === 'share') {
+          openShareModal(found);
         } else if (action === 'dup') {
           const copy = {
             ...found,
@@ -2130,12 +2287,16 @@ ${trkPoints}
     document.addEventListener('DOMContentLoaded', () => {
       if (window.lucide) lucide.createIcons();
       initTheme();
-      loadSavedState();
+      const loadedFromLink = loadRouteFromUrlHash();
+      if (!loadedFromLink) loadSavedState();
       initMap();
       syncInputsFromState();
       bindEvents();
       renderMarkers();
       renderWaypointsList();
+      if (loadedFromLink) {
+        showToast(`Recorrido cargado desde enlace (${state.waypoints.length} pts)`, 'ok');
+      }
       if (state.waypoints.length > 0) {
         recalculateRoute(true);
       } else {
