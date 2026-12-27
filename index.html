@@ -1088,6 +1088,7 @@
         cfg.urls.map((url, idx) => L.tileLayer(url, {
           maxZoom: cfg.maxZoom || 18,
           opacity: idx === 0 ? 1 : 0.95,
+          zIndex: 1 + idx,
           attribution: idx === 0 ? cfg.attr : ''
         }))
       );
@@ -1228,7 +1229,6 @@
       state.activeLayer = key;
       if (baseLayerGroup) map.removeLayer(baseLayerGroup);
       baseLayerGroup = buildLayerGroup(key).addTo(map);
-      baseLayerGroup.eachLayer(l => { if (l.bringToBack) l.bringToBack(); });
       updateLayerButtons(key);
       saveState();
     }
