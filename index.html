@@ -274,34 +274,20 @@
 
         <!-- Tab 3: Moto Config & Notes -->
         <div id="tab-moto" class="p-3 hidden flex-col gap-3">
-          <div class="grid grid-cols-3 gap-2">
-            <div>
-              <label for="avgSpeedInput" class="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Crucero (km/h)</label>
-              <input id="avgSpeedInput" type="number" min="20" max="180" step="5"
-                class="w-full text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
-            </div>
-            <div>
-              <label for="kmPerLiterInput" class="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Consumo (km/L)</label>
-              <input id="kmPerLiterInput" type="number" min="5" max="80" step="0.5"
-                class="w-full text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
-            </div>
-            <div>
-              <label for="tankLitersInput" class="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Tanque (L)</label>
-              <input id="tankLitersInput" type="number" min="3" max="45" step="0.5"
-                class="w-full text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
-            </div>
+          <div>
+            <label for="avgSpeedInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Velocidad crucero estimada (km/h)</label>
+            <input id="avgSpeedInput" type="number" min="20" max="180" step="5"
+              class="w-full text-sm font-semibold px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
           </div>
-
-          <div id="autonomyCard" class="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 p-3 text-xs text-amber-950 dark:text-amber-100 flex flex-col gap-1"></div>
 
           <div>
             <label for="routeNotesInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Notas del viaje / checklist</label>
-            <textarea id="routeNotesInput" rows="6" placeholder="Horarios sugeridos, estado de la ruta, equipo, contacto de emergencia, paradas obligatorias..."
+            <textarea id="routeNotesInput" rows="7" placeholder="Horarios sugeridos, estado de la ruta, equipo, contacto de emergencia, paradas obligatorias..."
               class="w-full text-xs sm:text-sm p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-y"></textarea>
           </div>
 
           <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2.5 border border-slate-200 dark:border-slate-700">
-            Los cálculos de combustible y paradas son estimativos según los parámetros que ingreses. El ruteo usa OSRM por ruta real y la altimetría se obtiene de Open-Meteo (modelo DEM 90 m). Si alguno no responde, la app calcula una estimación geodésica local.
+            El tiempo estimado se calcula según tu velocidad crucero. El ruteo usa OSRM por ruta real y la altimetría se obtiene de Open-Meteo (modelo DEM 90 m). Si alguno no responde, la app calcula una estimación local.
           </div>
         </div>
       </section>
@@ -311,7 +297,7 @@
     <div class="order-1 lg:order-2 flex-1 min-w-0 flex flex-col gap-3">
 
       <!-- KPI Strip -->
-      <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+      <section class="grid grid-cols-3 gap-2">
         <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <i data-lucide="route" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i> Distancia
@@ -326,21 +312,9 @@
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
-            <i data-lucide="mountain" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i> Altitud máx / mín
+            <i data-lucide="mountain" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i> Altura máx.
           </div>
-          <div id="kpiElevMinMax" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5 whitespace-nowrap">— / —</div>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
-            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-orange-600 dark:text-orange-400"></i> Desnivel + / −
-          </div>
-          <div id="kpiElevGain" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5 whitespace-nowrap">— / —</div>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm col-span-2 sm:col-span-1">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
-            <i data-lucide="fuel" class="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"></i> Combustible est.
-          </div>
-          <div id="kpiFuel" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">0.0 L</div>
+          <div id="kpiElevMax" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5 whitespace-nowrap">—</div>
         </div>
       </section>
 
@@ -357,12 +331,21 @@
               <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
               <span>GPS</span>
             </button>
-            <div class="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5">
-            <button type="button" data-layer="topo" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-900 text-white">Topo</button>
-            <button type="button" data-layer="street" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Calles</button>
-            <button type="button" data-layer="sat" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Satélite</button>
-            <button type="button" data-layer="hybrid" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Híbrido</button>
-            </div>
+            <select id="mapLayerSelect" aria-label="Seleccionar estilo y proveedor de mapa"
+              class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500">
+              <optgroup label="Rutas y Satélite (Esri / ArcGIS)">
+                <option value="topo">Topográfico</option>
+                <option value="street">Calles</option>
+                <option value="hybrid">Híbrido (Satélite + Rutas)</option>
+                <option value="sat">Satélite puro</option>
+              </optgroup>
+              <optgroup label="Estilos especiales">
+                <option value="natgeo">National Geographic</option>
+                <option value="relief">Relieve + Rutas</option>
+                <option value="light">Gris Claro + Rutas</option>
+                <option value="dark">Oscuro + Etiquetas</option>
+              </optgroup>
+            </select>
           </div>
         </div>
         <div id="map" class="w-full h-[400px] sm:h-[520px] lg:h-[580px] relative z-10 transition-all"></div>
@@ -516,13 +499,20 @@
             Copiar
           </button>
         </div>
-        <div class="flex items-center justify-between gap-2 pt-1">
+        <div id="shareWarnBox" class="hidden text-[11px] rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 px-2.5 py-1.5"></div>
+        <div class="flex items-center justify-between flex-wrap gap-2 pt-1">
           <span id="shareUrlMeta" class="text-[11px] text-slate-500 dark:text-slate-400"></span>
-          <a id="btnShareWhatsapp" href="#" target="_blank" rel="noopener noreferrer"
-            class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shrink-0">
-            <i data-lucide="message-circle" class="w-4 h-4"></i>
-            Enviar por WhatsApp
-          </a>
+          <div class="flex items-center gap-2">
+            <a id="btnTestShareUrl" href="#" target="_blank" rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              Probar
+            </a>
+            <a id="btnShareWhatsapp" href="#" target="_blank" rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition shrink-0">
+              <i data-lucide="message-circle" class="w-4 h-4"></i>
+              Enviar por WhatsApp
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -544,14 +534,29 @@
     };
 
     const TILE_LAYERS = {
-      topo:   ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'],
-      street: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
-      sat:    ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-      hybrid: [
+      topo:     { label: 'ArcGIS Topográfico', attr: 'Tiles © Esri / ArcGIS', maxZoom: 18, urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'] },
+      street:   { label: 'ArcGIS Calles', attr: 'Tiles © Esri / ArcGIS', maxZoom: 18, urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'] },
+      sat:      { label: 'ArcGIS Satélite', attr: 'Tiles © Esri / ArcGIS', maxZoom: 18, urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+      hybrid:   { label: 'ArcGIS Híbrido', attr: 'Tiles © Esri / ArcGIS', maxZoom: 18, urls: [
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
-      ]
+      ]},
+      natgeo:   { label: 'ArcGIS NatGeo', attr: 'Tiles © Esri / National Geographic', maxZoom: 16, urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}'] },
+      dark:     { label: 'ArcGIS Oscuro', attr: 'Tiles © Esri / ArcGIS', maxZoom: 16, urls: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+      ]},
+      relief:   { label: 'Esri Relieve', attr: 'Tiles © Esri / ArcGIS', maxZoom: 13, urls: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+      ]},
+      light:    { label: 'Esri Gris Claro', attr: 'Tiles © Esri / ArcGIS', maxZoom: 16, urls: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+      ]}
     };
 
     const STORAGE_KEY = 'motoruta_state_v2';
@@ -746,12 +751,12 @@
     }
 
     function buildLayerGroup(key) {
-      const urls = TILE_LAYERS[key] || TILE_LAYERS.topo;
+      const cfg = TILE_LAYERS[key] || TILE_LAYERS.topo;
       return L.layerGroup(
-        urls.map((url, idx) => L.tileLayer(url, {
-          maxZoom: 18,
+        cfg.urls.map((url, idx) => L.tileLayer(url, {
+          maxZoom: cfg.maxZoom || 18,
           opacity: idx === 0 ? 1 : 0.95,
-          attribution: idx === 0 ? 'Tiles © Esri / ArcGIS' : ''
+          attribution: idx === 0 ? cfg.attr : ''
         }))
       );
     }
@@ -875,13 +880,8 @@
     }
 
     function updateLayerButtons(activeKey) {
-      document.querySelectorAll('.layer-btn').forEach(btn => {
-        if (btn.dataset.layer === activeKey) {
-          btn.className = 'layer-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950';
-        } else {
-          btn.className = 'layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
-        }
-      });
+      const sel = document.getElementById('mapLayerSelect');
+      if (sel && TILE_LAYERS[activeKey]) sel.value = activeKey;
     }
 
     function switchLayer(key) {
@@ -1235,31 +1235,13 @@
     function updateKPIs() {
       const dist = state.totalDistanceKm || 0;
       const speed = Math.max(20, Number(state.moto.avgSpeedKmh) || 85);
-      const kmL = Math.max(5, Number(state.moto.kmPerLiter) || 22);
-      const tank = Math.max(3, Number(state.moto.tankLiters) || 14);
       const hours = dist / speed;
-      const fuelL = dist / kmL;
-      const autonomyKm = kmL * tank;
-      const safeRangeKm = autonomyKm * 0.8;
-      const refuels = dist > 0 ? Math.max(0, Math.ceil(dist / safeRangeKm) - 1) : 0;
 
       document.getElementById('kpiDistance').textContent = `${dist.toFixed(dist >= 100 ? 0 : 1)} km`;
       document.getElementById('kpiDuration').textContent = formatDuration(hours);
-      document.getElementById('kpiFuel').textContent = `${fuelL.toFixed(1)} L`;
-
-      if (state.elevProfile.length > 0) {
-        document.getElementById('kpiElevMinMax').textContent = `${state.elevStats.max} / ${state.elevStats.min} m`;
-        document.getElementById('kpiElevGain').textContent = `+${state.elevStats.gain} / −${state.elevStats.loss} m`;
-      } else {
-        document.getElementById('kpiElevMinMax').textContent = '— / —';
-        document.getElementById('kpiElevGain').textContent = '— / —';
-      }
-
-      document.getElementById('autonomyCard').innerHTML = `
-        <div class="font-bold text-amber-900 dark:text-amber-300">Autonomía estimada</div>
-        <div>Con tanque lleno (${tank} L a ${kmL} km/L): <strong>${Math.round(autonomyKm)} km</strong> totales (reserva segura ~<strong>${Math.round(safeRangeKm)} km</strong>).</div>
-        <div>Paradas de combustible sugeridas: <strong>${refuels}</strong> ${refuels === 1 ? 'recarga' : 'recargas'}.</div>
-      `;
+      document.getElementById('kpiElevMax').textContent = state.elevProfile.length > 0
+        ? `${Math.round(state.elevStats.max)} m`
+        : '—';
     }
 
     function renderElevChart() {
@@ -1429,37 +1411,38 @@
     }
 
     // --- Google Maps Navigation Export ---
-    // --- Shareable URL (#ruta=...) Encoding / Decoding ---
-    function encodeRouteToHash(dataObj) {
-      const jsonStr = JSON.stringify({
+    // --- Shareable URL (?r=... & #ruta=... compat) Encoding / Decoding ---
+    const CANONICAL_GH_PAGES = 'https://leoballari.github.io/motoruta/';
+
+    function encodeRouteToToken(dataObj) {
+      const compact = {
         t: dataObj.title || '',
-        n: dataObj.notes || '',
         l: dataObj.activeLayer || 'topo',
-        m: [
-          Number(dataObj.moto?.avgSpeedKmh) || 85,
-          Number(dataObj.moto?.kmPerLiter) || 22,
-          Number(dataObj.moto?.tankLiters) || 14
-        ],
-        w: (dataObj.waypoints || []).map(wp => [
-          wp.name || '',
-          Number(wp.lat.toFixed(5)),
-          Number(wp.lng.toFixed(5)),
-          wp.type || 'paso',
-          (wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev)) ? Math.round(wp.elev) : null,
-          wp.note || ''
-        ])
-      });
-      const bytes = new TextEncoder().encode(jsonStr);
+        s: Number(dataObj.moto?.avgSpeedKmh) || 85,
+        w: (dataObj.waypoints || []).map(wp => {
+          const item = [
+            wp.name || '',
+            Number(wp.lat.toFixed(4)),
+            Number(wp.lng.toFixed(4)),
+            wp.type || 'paso'
+          ];
+          const hasElev = wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev);
+          const hasNote = Boolean(wp.note);
+          if (hasElev || hasNote) item.push(hasElev ? Math.round(wp.elev) : null);
+          if (hasNote) item.push(wp.note);
+          return item;
+        })
+      };
+      if (dataObj.notes) compact.n = dataObj.notes;
+      const bytes = new TextEncoder().encode(JSON.stringify(compact));
       let bin = '';
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
       return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
     }
 
-    function decodeRouteFromHash(hashStr) {
-      if (!hashStr || !hashStr.includes('ruta=')) return null;
-      const match = hashStr.match(/ruta=([A-Za-z0-9\-_]+)/);
-      if (!match) return null;
-      let b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+    function decodeRouteFromToken(token) {
+      if (!token) return null;
+      let b64 = token.replace(/-/g, '+').replace(/_/g, '/');
       while (b64.length % 4) b64 += '=';
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
@@ -1471,9 +1454,9 @@
         notes: typeof parsed.n === 'string' ? parsed.n : '',
         activeLayer: (parsed.l && TILE_LAYERS[parsed.l]) ? parsed.l : 'topo',
         moto: {
-          avgSpeedKmh: Math.max(20, Number(parsed.m?.[0]) || 85),
-          kmPerLiter: Math.max(5, Number(parsed.m?.[1]) || 22),
-          tankLiters: Math.max(3, Number(parsed.m?.[2]) || 14)
+          avgSpeedKmh: Math.max(20, Number(parsed.s ?? parsed.m?.[0]) || 85),
+          kmPerLiter: 22,
+          tankLiters: 14
         },
         waypoints: parsed.w.map((arr, idx) => ({
           id: 'wp_s_' + idx + '_' + Date.now(),
@@ -1487,10 +1470,27 @@
       };
     }
 
+    function extractRouteTokenFromLocation() {
+      // 1) Check query string (?r=... or ?ruta=...) — best compatibility with WhatsApp mobile
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const qTok = params.get('r') || params.get('ruta');
+        if (qTok) return qTok;
+      } catch (e) {}
+      // 2) Fallback: check URL hash (#r=... or #ruta=...)
+      const h = window.location.hash || '';
+      const m = h.match(/(?:ruta|r)=([A-Za-z0-9\-_]+)/);
+      return m ? m[1] : null;
+    }
+
     function buildShareUrl(routeObj) {
-      const base = window.location.href.split('#')[0];
-      const encoded = encodeRouteToHash(routeObj);
-      return `${base}#ruta=${encoded}`;
+      const isLiveHttp = /^https?:\/\//i.test(window.location.href) &&
+        !window.location.hostname.includes('localhost') &&
+        !window.location.href.startsWith('blob:');
+      const base = isLiveHttp
+        ? (window.location.origin + window.location.pathname)
+        : CANONICAL_GH_PAGES;
+      return `${base}?r=${encodeRouteToToken(routeObj)}`;
     }
 
     function openShareModal(routeObj) {
@@ -1500,10 +1500,20 @@
         return;
       }
       const shareUrl = buildShareUrl(target);
-      const input = document.getElementById('shareUrlInput');
-      input.value = shareUrl;
+      document.getElementById('shareUrlInput').value = shareUrl;
       document.getElementById('shareUrlMeta').textContent = `${target.waypoints.length} puntos • ${shareUrl.length} caracteres`;
-      const waText = `Mirá este recorrido en moto (${target.title || 'MotoRuta'}): ${shareUrl}`;
+      const warnBox = document.getElementById('shareWarnBox');
+      if (shareUrl.length > 1800) {
+        warnBox.textContent = 'Atención: este recorrido tiene muchos puntos/notas y el enlace es largo; si WhatsApp lo corta, compartilo usando "Guardar .JSON".';
+        warnBox.classList.remove('hidden');
+      } else if (!/^https?:\/\//i.test(window.location.href)) {
+        warnBox.textContent = 'Como estás en vista previa, el enlace apunta automáticamente a https://leoballari.github.io/motoruta/';
+        warnBox.classList.remove('hidden');
+      } else {
+        warnBox.classList.add('hidden');
+      }
+      document.getElementById('btnTestShareUrl').href = shareUrl;
+      const waText = `Mirá este recorrido en moto (${target.title || 'MotoRuta'}):\n${shareUrl}`;
       document.getElementById('btnShareWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(waText)}`;
       const modal = document.getElementById('shareModal');
       modal.classList.remove('hidden');
@@ -1513,7 +1523,9 @@
 
     function loadRouteFromUrlHash() {
       try {
-        const loaded = decodeRouteFromHash(window.location.hash);
+        const token = extractRouteTokenFromLocation();
+        if (!token) return false;
+        const loaded = decodeRouteFromToken(token);
         if (!loaded) return false;
         state.title = loaded.title;
         state.notes = loaded.notes;
@@ -1708,10 +1720,8 @@ ${trkPoints}
     function buildReportInnerHtml(includeMapDiv = true) {
       const dist = state.totalDistanceKm || 0;
       const hours = dist / Math.max(20, Number(state.moto.avgSpeedKmh) || 85);
-      const fuel = dist / Math.max(5, Number(state.moto.kmPerLiter) || 22);
-      const autonomy = (Number(state.moto.kmPerLiter) || 22) * (Number(state.moto.tankLiters) || 14);
       const today = new Date().toLocaleDateString('es-AR', { year: 'numeric', month: 'long', day: 'numeric' });
-      const layerLabel = { topo: 'Topográfico', street: 'Calles', sat: 'Satélite', hybrid: 'Híbrido (Satélite + Rutas)' }[state.activeLayer] || 'Topográfico';
+      const layerLabel = (TILE_LAYERS[state.activeLayer] && TILE_LAYERS[state.activeLayer].label) || 'ArcGIS Topográfico';
 
       const rows = state.waypoints.map((w, i) => {
         const meta = WP_TYPES[w.type] || WP_TYPES.paso;
@@ -1760,16 +1770,8 @@ ${trkPoints}
               <div style="font-size:18px;font-weight:800;">${formatDuration(hours)}</div>
             </div>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
-              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Altitud máx / mín</div>
-              <div style="font-size:16px;font-weight:800;">${state.elevStats.max} / ${state.elevStats.min} m</div>
-            </div>
-            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
-              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Desnivel + / −</div>
-              <div style="font-size:16px;font-weight:800;">+${state.elevStats.gain} / −${state.elevStats.loss} m</div>
-            </div>
-            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
-              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Combustible est.</div>
-              <div style="font-size:18px;font-weight:800;">${fuel.toFixed(1)} L</div>
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Altura máxima</div>
+              <div style="font-size:18px;font-weight:800;">${Math.round(state.elevStats.max)} m</div>
             </div>
           </div>
 
@@ -1800,8 +1802,7 @@ ${trkPoints}
             <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:11px;font-size:12px;">
               <div style="font-weight:700;color:#92400e;margin-bottom:4px;">Configuración de la moto</div>
               <div>Velocidad crucero: <strong>${state.moto.avgSpeedKmh} km/h</strong></div>
-              <div>Consumo: <strong>${state.moto.kmPerLiter} km/L</strong> • Tanque: <strong>${state.moto.tankLiters} L</strong></div>
-              <div>Autonomía estimada: <strong>${Math.round(autonomy)} km</strong></div>
+
             </div>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;font-size:12px;">
               <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Notas generales del recorrido</div>
@@ -1865,7 +1866,7 @@ ${trkPoints}
     function downloadStandaloneReportHtml() {
       const inner = buildReportInnerHtml(true);
       const mapDataJson = JSON.stringify({
-        tileUrls: TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo,
+        tileUrls: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).urls,
         routeCoords: state.routeCoords,
         osrmOk: state.osrmOk,
         waypoints: state.waypoints.map((w, idx) => ({
@@ -1955,9 +1956,7 @@ ${trkPoints}
       });
 
       // Layer switcher
-      document.querySelectorAll('.layer-btn').forEach(btn => {
-        btn.addEventListener('click', () => switchLayer(btn.dataset.layer));
-      });
+      document.getElementById('mapLayerSelect').addEventListener('change', (e) => switchLayer(e.target.value));
 
       // Inputs
       document.getElementById('routeTitleInput').addEventListener('input', (e) => {
@@ -1968,14 +1967,10 @@ ${trkPoints}
         state.notes = e.target.value;
         saveState();
       });
-      ['avgSpeedInput', 'kmPerLiterInput', 'tankLitersInput'].forEach(id => {
-        document.getElementById(id).addEventListener('input', () => {
-          state.moto.avgSpeedKmh = Math.max(20, Number(document.getElementById('avgSpeedInput').value) || 85);
-          state.moto.kmPerLiter = Math.max(5, Number(document.getElementById('kmPerLiterInput').value) || 22);
-          state.moto.tankLiters = Math.max(3, Number(document.getElementById('tankLitersInput').value) || 14);
-          saveState();
-          updateKPIs();
-        });
+      document.getElementById('avgSpeedInput').addEventListener('input', () => {
+        state.moto.avgSpeedKmh = Math.max(20, Number(document.getElementById('avgSpeedInput').value) || 85);
+        saveState();
+        updateKPIs();
       });
 
       // Live city search (Open-Meteo Geocoding API)
@@ -2288,8 +2283,6 @@ ${trkPoints}
       document.getElementById('routeTitleInput').value = state.title;
       document.getElementById('routeNotesInput').value = state.notes;
       document.getElementById('avgSpeedInput').value = state.moto.avgSpeedKmh;
-      document.getElementById('kmPerLiterInput').value = state.moto.kmPerLiter;
-      document.getElementById('tankLitersInput').value = state.moto.tankLiters;
     }
 
     // --- PWA Service Worker & Install Prompt ---
@@ -2303,6 +2296,7 @@ ${trkPoints}
         btn.classList.add('inline-flex');
       }
     });
+    window.addEventListener('hashchange', () => { if (loadRouteFromUrlHash()) { syncInputsFromState(); renderMarkers(); renderWaypointsList(); switchLayer(state.activeLayer); recalculateRoute(true); showToast('Recorrido actualizado desde enlace', 'ok'); } });
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       const btn = document.getElementById('btnInstallPwa');
