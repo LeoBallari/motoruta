@@ -883,6 +883,9 @@
       moto: { avgSpeedKmh: 85, kmPerLiter: 22, tankLiters: 14 },
       activeLayer: 'topo',
       routeCoords: [],
+      legGeometries: [],
+      legDistances: [],
+      legOk: [],
       totalDistanceKm: 0,
       osrmOk: false,
       elevProfile: [],
@@ -897,6 +900,8 @@
     let reportMapInstance = null;
     let recalcTimer = null;
     let dragBend = { active: false, insertIdx: -1 };
+    let lastDragEndTime = 0;
+    let routeEpoch = 0;
     let searchTimer = null;
     let elevCollapsed = false;
 
@@ -998,22 +1003,30 @@
     }
 
     function findClosestLegIndex(lat, lng) {
-      if (state.waypoints.length <= 2) return 0;
-      if (state.routeCoords.length >= 2 && state.legDistancesKm.length === state.waypoints.length) {
-        const cum = computeCumulativeDistances(state.routeCoords);
-        let bestIdx = 0, bestD = Infinity;
-        for (let i = 0; i < state.routeCoords.length; i++) {
-          const d = (state.routeCoords[i][0] - lat) ** 2 + (state.routeCoords[i][1] - lng) ** 2;
-          if (d < bestD) { bestD = d; bestIdx = i; }
+      const numLegs = state.waypoints.length - 1;
+      if (numLegs <= 1) return 0;
+
+      // Exact match directly against each leg's cached polyline segments (immune to Haversine vs OSRM distance drift!)
+      if (state.legGeometries.length === numLegs) {
+        let bestLeg = 0;
+        let bestD = Infinity;
+        for (let i = 0; i < numLegs; i++) {
+          const g = state.legGeometries[i];
+          if (!Array.isArray(g) || g.length < 2) continue;
+          for (let j = 0; j < g.length - 1; j++) {
+            const d = pointToSegmentDistSq(lat, lng, g[j][0], g[j][1], g[j + 1][0], g[j + 1][1]);
+            if (d < bestD) {
+              bestD = d;
+              bestLeg = i;
+            }
+          }
         }
-        const clickedKm = cum[bestIdx];
-        for (let i = 0; i < state.legDistancesKm.length - 1; i++) {
-          if (clickedKm <= state.legDistancesKm[i + 1]) return i;
-        }
-        return state.waypoints.length - 2;
+        return bestLeg;
       }
+
+      // Fallback: nearest straight segment between waypoints
       let bestLeg = 0, bestSegD = Infinity;
-      for (let i = 0; i < state.waypoints.length - 1; i++) {
+      for (let i = 0; i < numLegs; i++) {
         const a = state.waypoints[i];
         const b = state.waypoints[i + 1];
         const d = pointToSegmentDistSq(lat, lng, a.lat, a.lng, b.lat, b.lng);
@@ -1042,7 +1055,13 @@
       renderMarkers();
       renderWaypointsList();
       renderSavedRoutesList();
-      recalculateRoute(false);
+      if (state.legGeometries.length === state.waypoints.length - 2) {
+        const p = state.waypoints[idx], m = state.waypoints[idx + 1], n = state.waypoints[idx + 2];
+        state.legGeometries.splice(idx, 1, [[p.lat, p.lng], [m.lat, m.lng]], [[m.lat, m.lng], [n.lat, n.lng]]);
+        state.legDistances.splice(idx, 1, haversineKm(p.lat, p.lng, m.lat, m.lng), haversineKm(m.lat, m.lng, n.lat, n.lng));
+        state.legOk.splice(idx, 1, false, false);
+      }
+      patchRouteSegments([idx, idx + 1], { checkWpIndex: idx + 1 });
       showToast('Punto intermedio insertado: arrastralo en el mapa', 'ok');
     }
 
@@ -1149,6 +1168,7 @@
         if (!dragBend.active) return;
         const idx = dragBend.insertIdx;
         dragBend = { active: false, insertIdx: -1 };
+        lastDragEndTime = Date.now();
         map.dragging.enable();
         if (map.hasLayer(previewPolyline)) map.removeLayer(previewPolyline);
         if (map.hasLayer(previewMarker)) map.removeLayer(previewMarker);
@@ -1163,10 +1183,16 @@
           elev: null,
           note: 'Punto intermedio agregado arrastrando el trayecto'
         });
+        if (state.legGeometries.length === state.waypoints.length - 2) {
+          const a = state.waypoints[idx - 1], m = state.waypoints[idx], b = state.waypoints[idx + 1];
+          state.legGeometries.splice(idx - 1, 1, [[a.lat, a.lng], [m.lat, m.lng]], [[m.lat, m.lng], [b.lat, b.lng]]);
+          state.legDistances.splice(idx - 1, 1, haversineKm(a.lat, a.lng, m.lat, m.lng), haversineKm(m.lat, m.lng, b.lat, b.lng));
+          state.legOk.splice(idx - 1, 1, false, false);
+        }
         saveState();
         renderMarkers();
         renderWaypointsList();
-        recalculateRoute(false);
+        patchRouteSegments([idx - 1, idx], { checkWpIndex: idx });
         showToast('Trayecto modificado con nuevo punto intermedio', 'ok');
       };
 
@@ -1178,9 +1204,9 @@
       });
 
       map.on('click', (e) => {
-        if (dragBend.active) return;
+        if (dragBend.active || (Date.now() - lastDragEndTime < 400)) return;
         const { lat, lng } = e.latlng;
-        addWaypoint({
+        const idxAdded = addWaypoint({
           name: `Punto ${state.waypoints.length + 1}`,
           lat: Number(lat.toFixed(5)),
           lng: Number(lng.toFixed(5)),
@@ -1188,7 +1214,7 @@
           elev: null,
           note: ''
         });
-        showToast('Punto agregado al recorrido', 'ok');
+        if (idxAdded === state.waypoints.length - 1) showToast('Punto agregado al recorrido', 'ok');
       });
     }
 
@@ -1208,20 +1234,113 @@
     }
 
     // --- Waypoint CRUD ---
-    function addWaypoint(wp) {
-      state.waypoints.push({
+    // Finds whether a new point C belongs between A->B (cheapest insertion along route) or at the end
+    function findBestInsertIndex(lat, lng) {
+      const n = state.waypoints.length;
+      if (n < 2) return n;
+
+      // Measure cheapest extra distance to insert C inside each existing leg i -> i+1
+      let bestIdx = n;
+      let bestExtra = Infinity;
+      let bestProjDist = Infinity;
+
+      for (let i = 0; i < n - 1; i++) {
+        const a = state.waypoints[i];
+        const b = state.waypoints[i + 1];
+        const dAB = haversineKm(a.lat, a.lng, b.lat, b.lng);
+        const dAC = haversineKm(a.lat, a.lng, lat, lng);
+        const dCB = haversineKm(lat, lng, b.lat, b.lng);
+        const extra = (dAC + dCB) - dAB;
+        const segD = Math.sqrt(pointToSegmentDistSq(lat, lng, a.lat, a.lng, b.lat, b.lng)) * 111; // approx km
+
+        if (extra < bestExtra) {
+          bestExtra = extra;
+          bestIdx = i + 1;
+          bestProjDist = segD;
+        }
+      }
+
+      // Cost of simply extending at the end (last -> C)
+      const last = state.waypoints[n - 1];
+      const appendDist = haversineKm(last.lat, last.lng, lat, lng);
+      // Cost of prepending before start (C -> first)
+      const first = state.waypoints[0];
+      const prependDist = haversineKm(lat, lng, first.lat, first.lng);
+
+      // Insert inside the route if it adds less detour than appending,
+      // OR if the point is closer to an existing leg than to the end of the route
+      if (bestExtra < appendDist && bestExtra < prependDist) {
+        return bestIdx;
+      }
+      if (bestProjDist < appendDist * 0.65 && bestProjDist < prependDist * 0.65) {
+        return bestIdx;
+      }
+      if (prependDist < appendDist * 0.6 && prependDist < bestExtra) {
+        return 0;
+      }
+      return n;
+    }
+
+    function addWaypoint(wp, opts = {}) {
+      const lat = Number(wp.lat);
+      const lng = Number(wp.lng);
+      const newWp = {
         id: 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
         name: wp.name || `Punto ${state.waypoints.length + 1}`,
-        lat: Number(wp.lat),
-        lng: Number(wp.lng),
-        type: wp.type || 'paso',
+        lat,
+        lng,
+        type: wp.type || (state.waypoints.length === 0 ? 'inicio' : 'paso'),
         elev: (wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev)) ? Number(wp.elev) : null,
         note: wp.note || ''
-      });
+      };
+
+      const prevLen = state.waypoints.length;
+      const insertAt = opts.forceEnd ? prevLen : findBestInsertIndex(lat, lng);
+      state.waypoints.splice(insertAt, 0, newWp);
+
+      // Update cached legs cleanly for fast per-segment re-routing
+      if (prevLen >= 2 && state.legGeometries.length === prevLen - 1) {
+        if (insertAt > 0 && insertAt < prevLen) {
+          const a = state.waypoints[insertAt - 1];
+          const b = state.waypoints[insertAt + 1];
+          state.legGeometries.splice(insertAt - 1, 1, [[a.lat, a.lng], [lat, lng]], [[lat, lng], [b.lat, b.lng]]);
+          state.legDistances.splice(insertAt - 1, 1, haversineKm(a.lat, a.lng, lat, lng), haversineKm(lat, lng, b.lat, b.lng));
+          state.legOk.splice(insertAt - 1, 1, false, false);
+          saveState();
+          renderMarkers();
+          renderWaypointsList();
+          patchRouteSegments([insertAt - 1, insertAt], { checkWpIndex: insertAt });
+          showToast(`Insertado entre "${a.name}" y "${b.name}"`, 'ok');
+          return insertAt;
+        } else if (insertAt === 0) {
+          const next = state.waypoints[1];
+          state.legGeometries.unshift([[lat, lng], [next.lat, next.lng]]);
+          state.legDistances.unshift(haversineKm(lat, lng, next.lat, next.lng));
+          state.legOk.unshift(false);
+          saveState();
+          renderMarkers();
+          renderWaypointsList();
+          patchRouteSegments([0], { checkWpIndex: 0 });
+          showToast(`Insertado al inicio, antes de "${next.name}"`, 'ok');
+          return insertAt;
+        } else {
+          const prev = state.waypoints[prevLen - 1];
+          state.legGeometries.push([[prev.lat, prev.lng], [lat, lng]]);
+          state.legDistances.push(haversineKm(prev.lat, prev.lng, lat, lng));
+          state.legOk.push(false);
+          saveState();
+          renderMarkers();
+          renderWaypointsList();
+          patchRouteSegments([prevLen - 1], { checkWpIndex: prevLen });
+          return insertAt;
+        }
+      }
+
       saveState();
       renderMarkers();
       renderWaypointsList();
       scheduleRecalc();
+      return insertAt;
     }
 
     function removeWaypoint(id) {
@@ -1292,7 +1411,7 @@
           wp.elev = null;
           saveState();
           renderWaypointsList();
-          scheduleRecalc();
+          patchRouteSegments([idx - 1, idx], { checkWpIndex: idx });
         });
         marker.addTo(markersLayer);
       });
@@ -1411,77 +1530,125 @@
       return legDists;
     }
 
-    async function recalculateRoute(fitAfter = false) {
-      const badge = document.getElementById('routeStatusBadge');
-      const elevBadge = document.getElementById('elevSourceBadge');
+    // --- OSRM Per-Segment Routing Helpers (snapping=any + legGeometries cache) ---
+    const OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving/';
+    const OSRM_TIMEOUT_MS = 6000;
 
-      if (state.waypoints.length < 2) {
-        state.routeCoords = state.waypoints.map(w => [w.lat, w.lng]);
-        state.totalDistanceKm = 0;
-        state.legDistancesKm = state.waypoints.length ? [0] : [];
-        state.elevProfile = [];
-        state.elevStats = { min: 0, max: 0, gain: 0, loss: 0 };
-        routePolyline.setLatLngs([]);
-        routeHitPolyline.setLatLngs([]);
-        setBadge(badge, 'Agregá 2+ puntos', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 border border-slate-600 whitespace-nowrap');
-        setBadge(elevBadge, 'Sin perfil', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400');
-        updateKPIs();
-        renderWaypointsList();
-        renderElevChart();
-        return;
+    function buildOsrmUrl(points, radii = [], snapping = 'any') {
+      const coordStr = points.map(w => `${w.lng},${w.lat}`).join(';');
+      let url = `${OSRM_BASE}${coordStr}?overview=full&geometries=geojson&steps=false&snapping=${encodeURIComponent(snapping)}`;
+      if (Array.isArray(radii) && radii.length === points.length && radii.some(r => r && r !== 'unlimited')) {
+        url += `&radiuses=${radii.map(r => (r === null || r === undefined || r === '') ? 'unlimited' : r).join(';')}`;
+      }
+      return url;
+    }
+
+    async function fetchWithTimeout(url, timeoutMs = OSRM_TIMEOUT_MS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function routeSegment(a, b, opts = {}) {
+      const radii = [
+        opts.radiusA || 'unlimited',
+        opts.radiusB || 'unlimited'
+      ];
+      let url = buildOsrmUrl([a, b], radii, 'any');
+      let resp = await fetchWithTimeout(url);
+      let data = resp.ok ? await resp.json() : null;
+
+      // If strict radius returned NoSegment (common in rural/mountain roads), retry once with unlimited
+      if ((!data || data.code === 'NoSegment') && (radii[0] !== 'unlimited' || radii[1] !== 'unlimited')) {
+        url = buildOsrmUrl([a, b], ['unlimited', 'unlimited'], 'any');
+        resp = await fetchWithTimeout(url);
+        data = resp.ok ? await resp.json() : null;
       }
 
-      setBadge(badge, 'Calculando…', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
+      if (!resp.ok || !data || data.code !== 'Ok' || !data.routes || !data.routes[0]) {
+        throw new Error((data && data.code) || ('HTTP ' + (resp ? resp.status : 'ERR')));
+      }
+      const r = data.routes[0];
+      const coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
+      const distKm = (r.distance || 0) / 1000;
+      const snapDistA = data.waypoints?.[0]?.distance ?? 0;
+      const snapDistB = data.waypoints?.[1]?.distance ?? 0;
+      return { coords, distKm, snapDistA, snapDistB };
+    }
 
-      let osrmOk = false;
-      try {
-        const coordStr = state.waypoints.map(w => `${w.lng},${w.lat}`).join(';');
-        const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=false`;
-        const resp = await fetch(url);
-        if (!resp.ok) throw new Error('OSRM HTTP ' + resp.status);
-        const data = await resp.json();
-        if (data.code === 'Ok' && data.routes && data.routes[0]) {
-          const r = data.routes[0];
-          state.routeCoords = r.geometry.coordinates.map(c => [c[1], c[0]]);
-          state.totalDistanceKm = r.distance / 1000;
-          osrmOk = true;
-          if (Array.isArray(r.legs) && r.legs.length === state.waypoints.length - 1) {
-            const ld = [0];
-            let acc = 0;
-            r.legs.forEach(leg => { acc += (leg.distance || 0) / 1000; ld.push(acc); });
-            state.legDistancesKm = ld;
+    function syncRouteFromLegs() {
+      const merged = [];
+      const cum = [0];
+      let acc = 0;
+      let allOk = true;
+      for (let i = 0; i < state.legGeometries.length; i++) {
+        let g = state.legGeometries[i];
+        if (!Array.isArray(g) || g.length < 2) {
+          const a = state.waypoints[i], b = state.waypoints[i + 1];
+          if (a && b) {
+            g = [[a.lat, a.lng], [b.lat, b.lng]];
+            state.legGeometries[i] = g;
           } else {
-            state.legDistancesKm = computeLegDistancesFromWaypoints(state.routeCoords);
+            g = [];
           }
         }
-      } catch (err) {
-        osrmOk = false;
+        if (i === 0) {
+          for (let j = 0; j < g.length; j++) merged.push(g[j]);
+        } else {
+          // Always connect seamlessly even if OSRM snapped endpoints slightly apart
+          const prevLast = merged[merged.length - 1];
+          if (prevLast && g[0] && (prevLast[0] !== g[0][0] || prevLast[1] !== g[0][1])) {
+            merged.push(g[0]);
+          }
+          for (let j = 1; j < g.length; j++) merged.push(g[j]);
+        }
+        acc += state.legDistances[i] || 0;
+        cum.push(acc);
+        if (!state.legOk[i]) allOk = false;
       }
+      state.routeCoords = merged;
+      state.totalDistanceKm = acc;
+      state.legDistancesKm = state.waypoints.length ? cum : [];
+      state.osrmOk = state.legGeometries.length > 0 && allOk;
 
-      if (!osrmOk) {
-        state.routeCoords = state.waypoints.map(w => [w.lat, w.lng]);
-        const cum = computeCumulativeDistances(state.routeCoords);
-        state.totalDistanceKm = cum[cum.length - 1] || 0;
-        state.legDistancesKm = cum;
-        setBadge(badge, 'Línea directa (sin OSRM)', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
-      } else {
+      const badge = document.getElementById('routeStatusBadge');
+      const okCount = state.legOk.filter(Boolean).length;
+      if (state.legGeometries.length === 0) {
+        setBadge(badge, 'Agregá 2+ puntos', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 border border-slate-600 whitespace-nowrap');
+      } else if (allOk) {
         setBadge(badge, 'Ruta real (OSRM)', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap');
+      } else if (okCount > 0) {
+        setBadge(badge, `Mixta (${okCount}/${state.legOk.length} tramos)`, 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
+      } else {
+        setBadge(badge, 'Línea directa (sin OSRM)', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
       }
-      state.osrmOk = osrmOk;
 
       routePolyline.setLatLngs(state.routeCoords);
       routeHitPolyline.setLatLngs(state.routeCoords);
-      routePolyline.setStyle({ dashArray: osrmOk ? null : '8 6', color: osrmOk ? '#ea580c' : '#d97706' });
-      if (fitAfter) fitRouteBounds();
+      routePolyline.setStyle({ dashArray: state.osrmOk ? null : (okCount > 0 ? null : '8 6'), color: state.osrmOk ? '#ea580c' : '#d97706' });
+    }
 
+    async function refreshElevationProfile(expectedEpoch) {
+      const elevBadge = document.getElementById('elevSourceBadge');
+      if (state.routeCoords.length < 2) {
+        state.elevProfile = [];
+        state.elevStats = { min: 0, max: 0, gain: 0, loss: 0 };
+        setBadge(elevBadge, 'Sin perfil', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400');
+        return;
+      }
       const samples = samplePoints(state.routeCoords, Math.min(70, Math.max(12, state.routeCoords.length)));
       let elevLoaded = false;
       try {
         const lats = samples.map(p => p.lat.toFixed(4)).join(',');
         const lngs = samples.map(p => p.lng.toFixed(4)).join(',');
-        const elevResp = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+        const elevResp = await fetchWithTimeout(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`, 6000);
         if (!elevResp.ok) throw new Error('Open-Meteo HTTP ' + elevResp.status);
         const elevJson = await elevResp.json();
+        if (expectedEpoch !== undefined && expectedEpoch !== routeEpoch) return;
         if (Array.isArray(elevJson.elevation) && elevJson.elevation.length === samples.length) {
           let accKm = 0;
           state.elevProfile = samples.map((pt, i) => {
@@ -1537,7 +1704,130 @@
         gain: Math.round(gain),
         loss: Math.round(loss)
       };
+    }
 
+    async function patchRouteSegments(affectedIndices, opts = {}) {
+      if (state.waypoints.length < 2) {
+        await recalculateRoute(false);
+        return;
+      }
+      const myEpoch = ++routeEpoch;
+      const badge = document.getElementById('routeStatusBadge');
+      setBadge(badge, 'Actualizando tramo…', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
+
+      const numLegs = state.waypoints.length - 1;
+      while (state.legGeometries.length < numLegs) {
+        const idx = state.legGeometries.length;
+        const a = state.waypoints[idx], b = state.waypoints[idx + 1];
+        state.legGeometries.push([[a.lat, a.lng], [b.lat, b.lng]]);
+        state.legDistances.push(haversineKm(a.lat, a.lng, b.lat, b.lng));
+        state.legOk.push(false);
+      }
+      state.legGeometries.length = numLegs;
+      state.legDistances.length = numLegs;
+      state.legOk.length = numLegs;
+
+      const unique = [...new Set(affectedIndices)].filter(i => i >= 0 && i < numLegs);
+      let failedCount = 0;
+      let maxSnapDist = 0;
+
+      for (const legIdx of unique) {
+        const a = state.waypoints[legIdx];
+        const b = state.waypoints[legIdx + 1];
+        const prevGeom = state.legGeometries[legIdx];
+        const prevDist = state.legDistances[legIdx];
+        const prevOk = state.legOk[legIdx];
+        const segOpts = {};
+        if (opts.checkWpIndex === legIdx) segOpts.radiusA = 250;
+        if (opts.checkWpIndex === legIdx + 1) segOpts.radiusB = 250;
+        try {
+          const res = await routeSegment(a, b, segOpts);
+          if (myEpoch !== routeEpoch) return; // stale response discarded
+          state.legGeometries[legIdx] = res.coords;
+          state.legDistances[legIdx] = res.distKm;
+          state.legOk[legIdx] = true;
+          if (opts.checkWpIndex === legIdx) maxSnapDist = Math.max(maxSnapDist, res.snapDistA);
+          if (opts.checkWpIndex === legIdx + 1) maxSnapDist = Math.max(maxSnapDist, res.snapDistB);
+        } catch (err) {
+          if (myEpoch !== routeEpoch) return;
+          failedCount++;
+          if (prevGeom && prevGeom.length >= 2) {
+            state.legGeometries[legIdx] = prevGeom;
+            state.legDistances[legIdx] = prevDist;
+            state.legOk[legIdx] = prevOk;
+          } else {
+            state.legGeometries[legIdx] = [[a.lat, a.lng], [b.lat, b.lng]];
+            state.legDistances[legIdx] = haversineKm(a.lat, a.lng, b.lat, b.lng);
+            state.legOk[legIdx] = false;
+          }
+        }
+      }
+
+      if (myEpoch !== routeEpoch) return;
+      syncRouteFromLegs();
+      if (failedCount > 0) {
+        showToast('No se pudo rutear un tramo con OSRM; se conservó el trazado previo', 'warn');
+      } else if (typeof opts.checkWpIndex === 'number' && maxSnapDist > 180) {
+        showToast(`Aviso: el desvío se ajustó al camino más cercano (~${Math.round(maxSnapDist)} m)`, 'warn');
+      }
+
+      await refreshElevationProfile(myEpoch);
+      if (myEpoch !== routeEpoch) return;
+      saveState();
+      updateKPIs();
+      renderWaypointsList();
+      renderMarkers();
+      renderElevChart();
+    }
+
+    async function recalculateRoute(fitAfter = false) {
+      const myEpoch = ++routeEpoch;
+      const badge = document.getElementById('routeStatusBadge');
+      const elevBadge = document.getElementById('elevSourceBadge');
+
+      if (state.waypoints.length < 2) {
+        state.legGeometries = [];
+        state.legDistances = [];
+        state.legOk = [];
+        syncRouteFromLegs();
+        await refreshElevationProfile();
+        updateKPIs();
+        renderWaypointsList();
+        renderElevChart();
+        return;
+      }
+
+      setBadge(badge, 'Calculando…', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
+
+      const numLegs = state.waypoints.length - 1;
+      const newGeoms = new Array(numLegs);
+      const newDists = new Array(numLegs);
+      const newOks = new Array(numLegs);
+
+      await Promise.all(Array.from({ length: numLegs }, async (_, i) => {
+        const a = state.waypoints[i];
+        const b = state.waypoints[i + 1];
+        try {
+          const res = await routeSegment(a, b);
+          newGeoms[i] = res.coords;
+          newDists[i] = res.distKm;
+          newOks[i] = true;
+        } catch (err) {
+          newGeoms[i] = [[a.lat, a.lng], [b.lat, b.lng]];
+          newDists[i] = haversineKm(a.lat, a.lng, b.lat, b.lng);
+          newOks[i] = false;
+        }
+      }));
+
+      if (myEpoch !== routeEpoch) return;
+      state.legGeometries = newGeoms;
+      state.legDistances = newDists;
+      state.legOk = newOks;
+      syncRouteFromLegs();
+      if (fitAfter) fitRouteBounds();
+
+      await refreshElevationProfile(myEpoch);
+      if (myEpoch !== routeEpoch) return;
       saveState();
       updateKPIs();
       renderWaypointsList();
