@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>MotoRuta — Planificador de Recorridos y Altimetría | Leandro Ballari</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .leaflet-container {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #e2e8f0;
+    }
+    html.dark .leaflet-container {
+      background: #1e293b;
+    }
+    .wp-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 12px;
+      border: 2.5px solid #fff;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);
+      transition: transform 0.12s ease;
+    }
+    .wp-pin:hover {
+      transform: scale(1.12);
+    }
+    .route-drag-hit {
+      cursor: grab !important;
+    }
+    .route-drag-hit:active {
+      cursor: grabbing !important;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+    html.dark .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #475569;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #reportModal, #reportPrintable, #reportPrintable * {
+        visibility: visible;
+      }
+      #reportModal {
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      #reportDialog {
+        box-shadow: none !important;
+        border: none !important;
+        max-height: none !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      #reportMap {
+        height: 320px !important;
+        page-break-inside: avoid;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-[1640px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="compass" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-base sm:text-lg leading-none">MotoRuta</span>
+            <span id="routeStatusBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 border border-slate-600 whitespace-nowrap">
+              Agregá 2+ puntos
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 truncate">por <span class="text-amber-400 font-semibold">Leandro Ballari</span> <span class="hidden sm:inline">• Puntos ilimitados • Altimetría y exportación</span></p>
+        </div>
+      </div>
+
+      <div class="flex items-center flex-wrap gap-1.5 sm:gap-2">
+        <button id="btnThemeToggle" type="button" title="Cambiar modo claro/oscuro"
+          class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 transition">
+          <i id="themeIcon" data-lucide="moon" class="w-4 h-4 text-amber-400"></i>
+          <span id="themeLabel" class="hidden sm:inline">Oscuro</span>
+        </button>
+
+        <button id="btnOpenGmaps" type="button" title="Abrir recorrido en Google Maps"
+          class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold px-2.5 sm:px-3 py-1.5 rounded-lg shadow-sm transition">
+          <i data-lucide="map" class="w-4 h-4"></i>
+          <span class="hidden xs:inline sm:inline">Maps</span>
+        </button>
+
+        <button id="btnExportGpx" type="button"
+          class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 transition">
+          <i data-lucide="navigation" class="w-4 h-4 text-amber-400"></i>
+          <span>GPX</span>
+        </button>
+
+        <button id="btnOpenReport" type="button"
+          class="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold px-3 py-1.5 rounded-lg shadow-sm transition">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Informe</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1640px] w-full mx-auto px-3 sm:px-5 py-3 flex flex-col lg:flex-row gap-3">
+
+    <!-- Sidebar: Route & Waypoints -->
+    <aside class="order-2 lg:order-1 w-full lg:w-[370px] xl:w-[390px] shrink-0 flex flex-col gap-3">
+      <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+        <div class="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
+          <button type="button" data-tab="puntos" class="tab-btn flex-1 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-amber-500 text-slate-900 dark:text-white bg-white dark:bg-slate-900 flex items-center justify-center gap-1.5">
+            <i data-lucide="map-pin" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
+            <span>Puntos (<span id="wpCountTab">0</span>)</span>
+          </button>
+          <button type="button" data-tab="rutas" class="tab-btn flex-1 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center gap-1.5">
+            <i data-lucide="folder" class="w-4 h-4"></i>
+            <span>Rutas (<span id="savedCountTab">0</span>)</span>
+          </button>
+          <button type="button" data-tab="moto" class="tab-btn flex-1 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center gap-1.5">
+            <i data-lucide="gauge" class="w-4 h-4"></i>
+            <span>Moto</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Waypoints -->
+        <div id="tab-puntos" class="p-3 flex flex-col gap-3">
+          <div>
+            <label for="routeTitleInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Nombre del recorrido</label>
+            <input id="routeTitleInput" type="text" placeholder="Ej: Salida a las sierras"
+              class="w-full text-sm font-semibold px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+
+          <!-- Live City Search + Coordinates -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
+                Buscar y agregar ciudad
+              </span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400">o clic en el mapa</span>
+            </div>
+            <div class="relative">
+              <div class="flex gap-1.5">
+                <input id="citySearchInput" type="search" autocomplete="off"
+                  placeholder="Buscar cualquier ciudad o localidad…"
+                  class="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                <button id="btnCitySearch" type="button" class="px-2.5 py-1.5 bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold rounded-lg shrink-0 transition">
+                  Buscar
+                </button>
+              </div>
+              <div id="citySearchResults"
+                class="hidden absolute left-0 right-0 top-full mt-1 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800"></div>
+            </div>
+            <div class="flex gap-1.5">
+              <input id="coordInput" type="text" placeholder="lat, lng (ej: -32.58, -61.17)"
+                class="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+              <button id="btnAddCoord" type="button" class="px-2.5 py-1.5 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs font-semibold rounded-lg shrink-0 transition">
+                + Coord
+              </button>
+            </div>
+          </div>
+
+          <!-- Action Row -->
+          <div class="flex items-center justify-between gap-1.5 text-xs">
+            <div class="flex gap-1.5">
+              <button id="btnReverseRoute" type="button" title="Invertir orden"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium transition">
+                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i> Invertir
+              </button>
+              <button id="btnFitBounds" type="button" title="Centrar mapa"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium transition">
+                <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> Centrar
+              </button>
+            </div>
+            <button id="btnClearRoute" type="button"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 font-medium transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Vaciar
+            </button>
+          </div>
+
+          <!-- Waypoints List -->
+          <div id="waypointsList" class="flex flex-col gap-2 max-h-[430px] overflow-y-auto pr-1 scrollbar-thin"></div>
+
+          <!-- File Save / Load -->
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+            <button id="btnSaveJson" type="button"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Guardar .JSON
+            </button>
+            <label for="importJsonInput"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-semibold py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer transition">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i> Cargar .JSON
+              <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Tab 2: Saved Routes Library -->
+        <div id="tab-rutas" class="p-3 hidden flex-col gap-3">
+          <div class="flex gap-2">
+            <button id="btnSaveToLibrary" type="button"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold py-2.5 px-3 rounded-xl transition shadow-sm">
+              <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+              <span>Guardar ruta actual</span>
+            </button>
+            <button id="btnNewRoute" type="button" title="Empezar una ruta nueva vacía"
+              class="inline-flex items-center justify-center gap-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold py-2.5 px-3 rounded-xl transition">
+              <i data-lucide="file-plus" class="w-4 h-4"></i>
+              <span>Nueva</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+            Guardá tu recorrido principal y creá variantes o recorridos auxiliares durante el viaje. Se almacenan en tu navegador (localStorage).
+          </p>
+          <div id="savedRoutesList" class="flex flex-col gap-2 max-h-[420px] overflow-y-auto pr-1 scrollbar-thin"></div>
+        </div>
+
+        <!-- Tab 3: Moto Config & Notes -->
+        <div id="tab-moto" class="p-3 hidden flex-col gap-3">
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="avgSpeedInput" class="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Crucero (km/h)</label>
+              <input id="avgSpeedInput" type="number" min="20" max="180" step="5"
+                class="w-full text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label for="kmPerLiterInput" class="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Consumo (km/L)</label>
+              <input id="kmPerLiterInput" type="number" min="5" max="80" step="0.5"
+                class="w-full text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+            <div>
+              <label for="tankLitersInput" class="block text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 mb-1">Tanque (L)</label>
+              <input id="tankLitersInput" type="number" min="3" max="45" step="0.5"
+                class="w-full text-sm font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            </div>
+          </div>
+
+          <div id="autonomyCard" class="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 p-3 text-xs text-amber-950 dark:text-amber-100 flex flex-col gap-1"></div>
+
+          <div>
+            <label for="routeNotesInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Notas del viaje / checklist</label>
+            <textarea id="routeNotesInput" rows="6" placeholder="Horarios sugeridos, estado de la ruta, equipo, contacto de emergencia, paradas obligatorias..."
+              class="w-full text-xs sm:text-sm p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 resize-y"></textarea>
+          </div>
+
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed bg-slate-50 dark:bg-slate-800/60 rounded-lg p-2.5 border border-slate-200 dark:border-slate-700">
+            Los cálculos de combustible y paradas son estimativos según los parámetros que ingreses. El ruteo usa OSRM por ruta real y la altimetría se obtiene de Open-Meteo (modelo DEM 90 m). Si alguno no responde, la app calcula una estimación geodésica local.
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Area: KPIs + Big Map + Compact Collapsible Elevation -->
+    <div class="order-1 lg:order-2 flex-1 min-w-0 flex flex-col gap-3">
+
+      <!-- KPI Strip -->
+      <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <i data-lucide="route" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i> Distancia
+          </div>
+          <div id="kpiDistance" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">0 km</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <i data-lucide="clock" class="w-3.5 h-3.5 text-sky-600 dark:text-sky-400"></i> Tiempo est.
+          </div>
+          <div id="kpiDuration" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">0h 00m</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <i data-lucide="mountain" class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"></i> Altitud máx / mín
+          </div>
+          <div id="kpiElevMinMax" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5 whitespace-nowrap">— / —</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-orange-600 dark:text-orange-400"></i> Desnivel + / −
+          </div>
+          <div id="kpiElevGain" class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5 whitespace-nowrap">— / —</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm col-span-2 sm:col-span-1">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
+            <i data-lucide="fuel" class="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"></i> Combustible est.
+          </div>
+          <div id="kpiFuel" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">0.0 L</div>
+        </div>
+      </section>
+
+      <!-- Map Card (Primary Focus) -->
+      <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+        <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>Clic para agregar punto • Arrastrá la línea o los pines para desviar</span>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="btnMyLocation" type="button" title="Ir a mi ubicación GPS"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500 transition">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
+              <span>GPS</span>
+            </button>
+            <div class="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5">
+            <button type="button" data-layer="topo" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-900 text-white">Topo</button>
+            <button type="button" data-layer="street" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Calles</button>
+            <button type="button" data-layer="sat" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Satélite</button>
+            <button type="button" data-layer="hybrid" class="layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Híbrido</button>
+            </div>
+          </div>
+        </div>
+        <div id="map" class="w-full h-[400px] sm:h-[520px] lg:h-[580px] relative z-10 transition-all"></div>
+      </section>
+
+      <!-- Elevation Profile Card (Compact & Collapsible) -->
+      <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm px-3 sm:px-4 py-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="activity" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
+            <h2 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Perfil de Altimetría</h2>
+            <span id="elevSourceBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Sin perfil</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="hoverInfoText" class="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">Pasá el mouse sobre el gráfico para ubicar en el mapa</span>
+            <button id="btnToggleElev" type="button" class="text-[11px] font-semibold px-2 py-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              Ocultar
+            </button>
+          </div>
+        </div>
+        <div id="elevChartWrap" class="relative h-28 w-full mt-2">
+          <canvas id="elevChart"></canvas>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-[1640px] w-full mx-auto px-3 sm:px-5 pb-3 pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+    <span><strong>MotoRuta</strong> — Creado por <strong class="text-slate-700 dark:text-slate-200">Leandro Ballari</strong></span>
+    <span>Mapas: Esri / ArcGIS • Ruteo: OSRM • Geocodificación y Altimetría: Open-Meteo</span>
+  </footer>
+
+  <!-- Edit Waypoint Modal -->
+  <div id="editModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60">
+        <h3 class="font-bold text-slate-900 dark:text-white text-sm">Editar punto de paso</h3>
+        <button id="btnCloseEdit" type="button" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="editWpForm" class="p-4 flex flex-col gap-3">
+        <input type="hidden" id="editWpId" />
+        <div>
+          <label for="editWpName" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nombre</label>
+          <input id="editWpName" type="text" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="editWpType" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tipo de parada</label>
+            <select id="editWpType" class="w-full text-sm px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+              <option value="inicio">Inicio</option>
+              <option value="paso">Paso / Curvas</option>
+              <option value="combustible">Combustible</option>
+              <option value="cafe">Parada / Café</option>
+              <option value="mirador">Mirador / Foto</option>
+              <option value="destino">Destino</option>
+            </select>
+          </div>
+          <div>
+            <label for="editWpElev" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Altitud (m s.n.m.)</label>
+            <input id="editWpElev" type="number" step="1" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="editWpLat" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Latitud</label>
+            <input id="editWpLat" type="number" step="0.0001" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+          <div>
+            <label for="editWpLng" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Longitud</label>
+            <input id="editWpLng" type="number" step="0.0001" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+        </div>
+        <div>
+          <label for="editWpNote" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Notas (opcional)</label>
+          <textarea id="editWpNote" rows="2" placeholder="Ej: Estación YPF a la salida, revisar presión, curvas cerradas..."
+            class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" id="btnCancelEdit" class="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">Cancelar</button>
+          <button type="submit" class="px-4 py-2 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Report Modal -->
+  <div id="reportModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div id="reportDialog" class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="no-print px-4 py-3 border-b border-slate-200 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-text" class="w-4 h-4 text-amber-400"></i>
+          <h3 class="font-bold text-sm">Vista previa del informe de ruta</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnDownloadReportHtml" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-amber-400"></i> Descargar HTML
+          </button>
+          <button id="btnPrintReport" type="button" class="inline-flex items-center gap-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Imprimir / PDF
+          </button>
+          <button id="btnCloseReport" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <div id="reportPrintable" class="p-5 sm:p-7 overflow-y-auto flex-1 bg-white text-slate-900"></div>
+    </div>
+  </div>
+
+  <!-- Google Maps Navigation Modal -->
+  <div id="gmapsModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="map" class="w-4 h-4 text-emerald-400"></i>
+          <h3 class="font-bold text-sm">Navegar en Google Maps</h3>
+        </div>
+        <button id="btnCloseGmaps" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="gmapsModalBody" class="p-4 flex flex-col gap-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200 max-h-[75vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const AUTHOR_NAME = 'Leandro Ballari';
+
+    const WP_TYPES = {
+      inicio:      { label: 'Inicio',      color: '#10b981' },
+      paso:        { label: 'Paso',        color: '#2563eb' },
+      combustible: { label: 'Combustible', color: '#ef4444' },
+      cafe:        { label: 'Parada/Café', color: '#f59e0b' },
+      mirador:     { label: 'Mirador',     color: '#8b5cf6' },
+      destino:     { label: 'Destino',     color: '#0f172a' }
+    };
+
+    const TILE_LAYERS = {
+      topo:   ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'],
+      street: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
+      sat:    ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      hybrid: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+      ]
+    };
+
+    const STORAGE_KEY = 'motoruta_state_v2';
+    const LIBRARY_KEY = 'motoruta_library_v1';
+    const THEME_KEY = 'motoruta_theme';
+
+    let state = {
+      title: 'Mi recorrido en moto',
+      notes: '',
+      waypoints: [],
+      moto: { avgSpeedKmh: 85, kmPerLiter: 22, tankLiters: 14 },
+      activeLayer: 'topo',
+      routeCoords: [],
+      totalDistanceKm: 0,
+      osrmOk: false,
+      elevProfile: [],
+      elevSource: 'Estimado local',
+      elevStats: { min: 0, max: 0, gain: 0, loss: 0 },
+      legDistancesKm: []
+    };
+
+    let map, baseLayerGroup, routePolyline, routeHitPolyline, previewPolyline, previewMarker, hoverMarker;
+    let markersLayer = null;
+    let elevChart = null;
+    let reportMapInstance = null;
+    let recalcTimer = null;
+    let dragBend = { active: false, insertIdx: -1 };
+    let searchTimer = null;
+    let elevCollapsed = false;
+
+    // --- Theme ---
+    function isDarkMode() {
+      return document.documentElement.classList.contains('dark');
+    }
+
+    function applyTheme(theme) {
+      const dark = theme === 'dark';
+      document.documentElement.classList.toggle('dark', dark);
+      const icon = document.getElementById('themeIcon');
+      const label = document.getElementById('themeLabel');
+      if (icon) {
+        icon.setAttribute('data-lucide', dark ? 'sun' : 'moon');
+        if (window.lucide) lucide.createIcons();
+      }
+      if (label) label.textContent = dark ? 'Claro' : 'Oscuro';
+      try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
+      if (elevChart) renderElevChart();
+    }
+
+    function initTheme() {
+      let saved = 'light';
+      try { saved = localStorage.getItem(THEME_KEY) || 'light'; } catch (e) {}
+      applyTheme(saved);
+    }
+
+    // --- Helpers ---
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        ok: 'bg-emerald-700 text-white border-emerald-500',
+        warn: 'bg-amber-600 text-white border-amber-400',
+        err: 'bg-rose-700 text-white border-rose-500'
+      };
+      el.className = `px-3.5 py-2 rounded-xl text-xs font-medium shadow-lg border transition-all opacity-0 translate-y-2 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 250);
+      }, 2800);
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          title: state.title,
+          notes: state.notes,
+          waypoints: state.waypoints,
+          moto: state.moto,
+          activeLayer: state.activeLayer
+        }));
+      } catch (e) {}
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.waypoints)) {
+          state.title = typeof parsed.title === 'string' ? parsed.title : state.title;
+          state.notes = typeof parsed.notes === 'string' ? parsed.notes : state.notes;
+          state.waypoints = parsed.waypoints.filter(w => isFinite(w.lat) && isFinite(w.lng));
+          if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) state.activeLayer = parsed.activeLayer;
+          if (parsed.moto) {
+            state.moto.avgSpeedKmh = Math.max(20, Number(parsed.moto.avgSpeedKmh) || 85);
+            state.moto.kmPerLiter = Math.max(5, Number(parsed.moto.kmPerLiter) || 22);
+            state.moto.tankLiters = Math.max(3, Number(parsed.moto.tankLiters) || 14);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function pointToSegmentDistSq(lat, lng, lat1, lng1, lat2, lng2) {
+      const dx = lng2 - lng1;
+      const dy = lat2 - lat1;
+      if (dx === 0 && dy === 0) return (lat - lat1) ** 2 + (lng - lng1) ** 2;
+      let t = ((lng - lng1) * dx + (lat - lat1) * dy) / (dx * dx + dy * dy);
+      t = Math.max(0, Math.min(1, t));
+      const projLat = lat1 + t * dy;
+      const projLng = lng1 + t * dx;
+      return (lat - projLat) ** 2 + (lng - projLng) ** 2;
+    }
+
+    function findClosestLegIndex(lat, lng) {
+      if (state.waypoints.length <= 2) return 0;
+      if (state.routeCoords.length >= 2 && state.legDistancesKm.length === state.waypoints.length) {
+        const cum = computeCumulativeDistances(state.routeCoords);
+        let bestIdx = 0, bestD = Infinity;
+        for (let i = 0; i < state.routeCoords.length; i++) {
+          const d = (state.routeCoords[i][0] - lat) ** 2 + (state.routeCoords[i][1] - lng) ** 2;
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        const clickedKm = cum[bestIdx];
+        for (let i = 0; i < state.legDistancesKm.length - 1; i++) {
+          if (clickedKm <= state.legDistancesKm[i + 1]) return i;
+        }
+        return state.waypoints.length - 2;
+      }
+      let bestLeg = 0, bestSegD = Infinity;
+      for (let i = 0; i < state.waypoints.length - 1; i++) {
+        const a = state.waypoints[i];
+        const b = state.waypoints[i + 1];
+        const d = pointToSegmentDistSq(lat, lng, a.lat, a.lng, b.lat, b.lng);
+        if (d < bestSegD) { bestSegD = d; bestLeg = i; }
+      }
+      return bestLeg;
+    }
+
+    function insertMidpointAfter(idx) {
+      if (idx < 0 || idx >= state.waypoints.length - 1) return;
+      const a = state.waypoints[idx];
+      const b = state.waypoints[idx + 1];
+      const midLat = Number(((a.lat + b.lat) / 2).toFixed(5));
+      const midLng = Number(((a.lng + b.lng) / 2).toFixed(5));
+      const pasoCount = state.waypoints.filter(w => w.name.startsWith('Desvío ')).length + 1;
+      state.waypoints.splice(idx + 1, 0, {
+        id: 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+        name: `Desvío ${pasoCount}`,
+        lat: midLat,
+        lng: midLng,
+        type: 'paso',
+        elev: null,
+        note: ''
+      });
+      saveState();
+      renderMarkers();
+      renderWaypointsList();
+      renderSavedRoutesList();
+      recalculateRoute(false);
+      showToast('Punto intermedio insertado: arrastralo en el mapa', 'ok');
+    }
+
+    function formatDuration(hours) {
+      if (!isFinite(hours) || hours <= 0) return '0h 00m';
+      const totalMin = Math.round(hours * 60);
+      return `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, '0')}m`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    function setBadge(el, text, cls) {
+      el.textContent = text;
+      el.className = cls;
+    }
+
+    function buildLayerGroup(key) {
+      const urls = TILE_LAYERS[key] || TILE_LAYERS.topo;
+      return L.layerGroup(
+        urls.map((url, idx) => L.tileLayer(url, {
+          maxZoom: 18,
+          opacity: idx === 0 ? 1 : 0.95,
+          attribution: idx === 0 ? 'Tiles © Esri / ArcGIS' : ''
+        }))
+      );
+    }
+
+    // --- Map Init ---
+    function initMap() {
+      map = L.map('map', { zoomControl: true }).setView([-32.5858, -61.1678], 7);
+      baseLayerGroup = buildLayerGroup(state.activeLayer).addTo(map);
+      updateLayerButtons(state.activeLayer);
+
+      markersLayer = L.layerGroup().addTo(map);
+      routePolyline = L.polyline([], {
+        color: '#ea580c',
+        weight: 5,
+        opacity: 0.92,
+        lineJoin: 'round',
+        interactive: false
+      }).addTo(map);
+
+      routeHitPolyline = L.polyline([], {
+        color: '#ea580c',
+        weight: 18,
+        opacity: 0,
+        className: 'route-drag-hit'
+      }).addTo(map);
+      routeHitPolyline.bindTooltip('Arrastrá para desviar el trayecto', { sticky: true, direction: 'top', offset: [0, -10] });
+
+      previewPolyline = L.polyline([], {
+        color: '#0f172a',
+        weight: 3,
+        dashArray: '6 6',
+        opacity: 0.85,
+        interactive: false
+      });
+
+      previewMarker = L.circleMarker([0, 0], {
+        radius: 8,
+        fillColor: '#f59e0b',
+        color: '#0f172a',
+        weight: 2.5,
+        fillOpacity: 1,
+        interactive: false
+      });
+
+      hoverMarker = L.circleMarker([0, 0], {
+        radius: 7,
+        fillColor: '#f59e0b',
+        color: '#0f172a',
+        weight: 2,
+        fillOpacity: 1
+      });
+
+      routeHitPolyline.on('mousedown', (e) => {
+        if (state.waypoints.length < 2) return;
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+        const legIdx = findClosestLegIndex(e.latlng.lat, e.latlng.lng);
+        dragBend = { active: true, insertIdx: legIdx + 1 };
+        map.dragging.disable();
+        routeHitPolyline.closeTooltip();
+        const a = state.waypoints[legIdx];
+        const b = state.waypoints[legIdx + 1];
+        previewPolyline.setLatLngs([[a.lat, a.lng], [e.latlng.lat, e.latlng.lng], [b.lat, b.lng]]).addTo(map);
+        previewMarker.setLatLng(e.latlng).addTo(map);
+      });
+
+      map.on('mousemove', (e) => {
+        if (!dragBend.active) return;
+        const a = state.waypoints[dragBend.insertIdx - 1];
+        const b = state.waypoints[dragBend.insertIdx];
+        if (!a || !b) return;
+        previewPolyline.setLatLngs([[a.lat, a.lng], [e.latlng.lat, e.latlng.lng], [b.lat, b.lng]]);
+        previewMarker.setLatLng(e.latlng);
+      });
+
+      const finishDragBend = (latlng) => {
+        if (!dragBend.active) return;
+        const idx = dragBend.insertIdx;
+        dragBend = { active: false, insertIdx: -1 };
+        map.dragging.enable();
+        if (map.hasLayer(previewPolyline)) map.removeLayer(previewPolyline);
+        if (map.hasLayer(previewMarker)) map.removeLayer(previewMarker);
+        if (!latlng) return;
+        const pasoCount = state.waypoints.filter(w => w.name.startsWith('Desvío ')).length + 1;
+        state.waypoints.splice(idx, 0, {
+          id: 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+          name: `Desvío ${pasoCount}`,
+          lat: Number(latlng.lat.toFixed(5)),
+          lng: Number(latlng.lng.toFixed(5)),
+          type: 'paso',
+          elev: null,
+          note: 'Punto intermedio agregado arrastrando el trayecto'
+        });
+        saveState();
+        renderMarkers();
+        renderWaypointsList();
+        recalculateRoute(false);
+        showToast('Trayecto modificado con nuevo punto intermedio', 'ok');
+      };
+
+      map.on('mouseup', (e) => {
+        if (dragBend.active) finishDragBend(e.latlng);
+      });
+      document.addEventListener('mouseup', () => {
+        if (dragBend.active) finishDragBend(null);
+      });
+
+      map.on('click', (e) => {
+        if (dragBend.active) return;
+        const { lat, lng } = e.latlng;
+        addWaypoint({
+          name: `Punto ${state.waypoints.length + 1}`,
+          lat: Number(lat.toFixed(5)),
+          lng: Number(lng.toFixed(5)),
+          type: state.waypoints.length === 0 ? 'inicio' : 'paso',
+          elev: null,
+          note: ''
+        });
+        showToast('Punto agregado al recorrido', 'ok');
+      });
+    }
+
+    function updateLayerButtons(activeKey) {
+      document.querySelectorAll('.layer-btn').forEach(btn => {
+        if (btn.dataset.layer === activeKey) {
+          btn.className = 'layer-btn px-2 py-1 rounded-md text-[11px] font-semibold bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950';
+        } else {
+          btn.className = 'layer-btn px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+        }
+      });
+    }
+
+    function switchLayer(key) {
+      if (!TILE_LAYERS[key]) return;
+      state.activeLayer = key;
+      if (baseLayerGroup) map.removeLayer(baseLayerGroup);
+      baseLayerGroup = buildLayerGroup(key).addTo(map);
+      baseLayerGroup.eachLayer(l => { if (l.bringToBack) l.bringToBack(); });
+      updateLayerButtons(key);
+      saveState();
+    }
+
+    // --- Waypoint CRUD ---
+    function addWaypoint(wp) {
+      state.waypoints.push({
+        id: 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+        name: wp.name || `Punto ${state.waypoints.length + 1}`,
+        lat: Number(wp.lat),
+        lng: Number(wp.lng),
+        type: wp.type || 'paso',
+        elev: (wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev)) ? Number(wp.elev) : null,
+        note: wp.note || ''
+      });
+      saveState();
+      renderMarkers();
+      renderWaypointsList();
+      scheduleRecalc();
+    }
+
+    function removeWaypoint(id) {
+      state.waypoints = state.waypoints.filter(w => w.id !== id);
+      saveState();
+      renderMarkers();
+      renderWaypointsList();
+      scheduleRecalc();
+    }
+
+    function moveWaypoint(index, delta) {
+      const target = index + delta;
+      if (target < 0 || target >= state.waypoints.length) return;
+      const arr = [...state.waypoints];
+      const [item] = arr.splice(index, 1);
+      arr.splice(target, 0, item);
+      state.waypoints = arr;
+      saveState();
+      renderMarkers();
+      renderWaypointsList();
+      scheduleRecalc();
+    }
+
+    function openEditModal(id) {
+      const wp = state.waypoints.find(w => w.id === id);
+      if (!wp) return;
+      document.getElementById('editWpId').value = wp.id;
+      document.getElementById('editWpName').value = wp.name;
+      document.getElementById('editWpType').value = wp.type;
+      document.getElementById('editWpElev').value = wp.elev !== null && isFinite(wp.elev) ? Math.round(wp.elev) : '';
+      document.getElementById('editWpLat').value = wp.lat;
+      document.getElementById('editWpLng').value = wp.lng;
+      document.getElementById('editWpNote').value = wp.note || '';
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderMarkers() {
+      markersLayer.clearLayers();
+      state.waypoints.forEach((wp, idx) => {
+        const meta = WP_TYPES[wp.type] || WP_TYPES.paso;
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="wp-pin" style="background:${meta.color}" title="${escapeHtml(wp.name)}">${idx + 1}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+        const marker = L.marker([wp.lat, wp.lng], { icon, draggable: true });
+        marker.bindPopup(`
+          <div class="text-xs leading-snug">
+            <div class="font-bold text-slate-900">${idx + 1}. ${escapeHtml(wp.name)}</div>
+            <div class="text-slate-500">${meta.label}${wp.elev !== null ? ` • ${Math.round(wp.elev)} m` : ''}</div>
+            ${wp.note ? `<div class="mt-1 text-slate-700">${escapeHtml(wp.note)}</div>` : ''}
+            <div class="mt-1 text-[10px] text-slate-400">${wp.lat.toFixed(4)}, ${wp.lng.toFixed(4)}</div>
+          </div>
+        `);
+        marker.on('dragend', (e) => {
+          const pos = e.target.getLatLng();
+          wp.lat = Number(pos.lat.toFixed(5));
+          wp.lng = Number(pos.lng.toFixed(5));
+          wp.elev = null;
+          saveState();
+          renderWaypointsList();
+          scheduleRecalc();
+        });
+        marker.addTo(markersLayer);
+      });
+    }
+
+    function renderWaypointsList() {
+      document.getElementById('wpCountTab').textContent = state.waypoints.length;
+      const list = document.getElementById('waypointsList');
+      if (state.waypoints.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-8 px-3 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400">
+            Todavía no hay puntos. Buscá una ciudad arriba, ingresá coordenadas o hacé clic en el mapa.
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = state.waypoints.map((wp, idx) => {
+        const meta = WP_TYPES[wp.type] || WP_TYPES.paso;
+        const km = state.legDistancesKm[idx];
+        const kmStr = isFinite(km) ? `${km.toFixed(1)} km` : '—';
+        const elevStr = (wp.elev !== null && isFinite(wp.elev)) ? `${Math.round(wp.elev)} m` : '— m';
+        return `
+          <div class="group border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-start gap-2.5">
+            <button type="button" data-action="focus" data-id="${wp.id}"
+              class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 shadow-sm"
+              style="background:${meta.color}" title="Centrar en mapa">${idx + 1}</button>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-1">
+                <div class="font-semibold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(wp.name)}</div>
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 shrink-0">${meta.label}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                <span>${kmStr}</span>
+                <span>•</span>
+                <span>${elevStr}</span>
+                <span class="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:inline">(${wp.lat.toFixed(3)}, ${wp.lng.toFixed(3)})</span>
+              </div>
+              ${wp.note ? `<div class="text-[11px] text-slate-600 dark:text-slate-300 mt-1 line-clamp-2 bg-slate-50 dark:bg-slate-900/60 rounded px-1.5 py-0.5">${escapeHtml(wp.note)}</div>` : ''}
+            </div>
+            <div class="flex flex-col gap-0.5 shrink-0">
+              <div class="flex items-center gap-0.5">
+                <button type="button" data-action="up" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="Subir">▲</button>
+                <button type="button" data-action="down" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === state.waypoints.length - 1 ? 'disabled' : ''} title="Bajar">▼</button>
+              </div>
+              <div class="flex items-center gap-0.5">
+                ${idx < state.waypoints.length - 1 ? `<button type="button" data-action="mid" data-idx="${idx}" class="p-1 rounded hover:bg-sky-50 dark:hover:bg-sky-950/60 text-sky-700 dark:text-sky-400" title="Insertar desvío después">+</button>` : ''}
+                <button type="button" data-action="edit" data-id="${wp.id}" class="p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-950/60 text-amber-700 dark:text-amber-400" title="Editar">✎</button>
+                <button type="button" data-action="del" data-id="${wp.id}" class="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400" title="Eliminar">✕</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function fitRouteBounds() {
+      if (state.routeCoords.length > 1) {
+        map.fitBounds(L.latLngBounds(state.routeCoords), { padding: [36, 36] });
+      } else if (state.waypoints.length > 1) {
+        map.fitBounds(L.latLngBounds(state.waypoints.map(w => [w.lat, w.lng])), { padding: [45, 45] });
+      } else if (state.waypoints.length === 1) {
+        map.setView([state.waypoints[0].lat, state.waypoints[0].lng], 11);
+      }
+    }
+
+    // --- Routing & Elevation ---
+    function scheduleRecalc(fit = false) {
+      clearTimeout(recalcTimer);
+      recalcTimer = setTimeout(() => recalculateRoute(fit), 180);
+    }
+
+    function samplePoints(coords, maxSamples) {
+      if (coords.length <= maxSamples) return coords.map(c => ({ lat: c[0], lng: c[1] }));
+      const out = [];
+      const step = (coords.length - 1) / (maxSamples - 1);
+      for (let i = 0; i < maxSamples; i++) {
+        const c = coords[Math.round(i * step)];
+        out.push({ lat: c[0], lng: c[1] });
+      }
+      return out;
+    }
+
+    function computeCumulativeDistances(coords) {
+      const dists = [0];
+      let acc = 0;
+      for (let i = 1; i < coords.length; i++) {
+        acc += haversineKm(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+        dists.push(acc);
+      }
+      return dists;
+    }
+
+    function computeLegDistancesFromWaypoints(coords) {
+      if (state.waypoints.length === 0) return [];
+      const legDists = [0];
+      if (coords.length < 2) {
+        let acc = 0;
+        for (let i = 1; i < state.waypoints.length; i++) {
+          acc += haversineKm(state.waypoints[i - 1].lat, state.waypoints[i - 1].lng, state.waypoints[i].lat, state.waypoints[i].lng);
+          legDists.push(acc);
+        }
+        return legDists;
+      }
+      const cum = computeCumulativeDistances(coords);
+      let startIdx = 0;
+      for (let w = 1; w < state.waypoints.length; w++) {
+        const wp = state.waypoints[w];
+        let bestIdx = startIdx, bestD = Infinity;
+        for (let i = startIdx; i < coords.length; i++) {
+          const d = haversineKm(coords[i][0], coords[i][1], wp.lat, wp.lng);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        startIdx = bestIdx;
+        legDists.push(cum[bestIdx]);
+      }
+      return legDists;
+    }
+
+    async function recalculateRoute(fitAfter = false) {
+      const badge = document.getElementById('routeStatusBadge');
+      const elevBadge = document.getElementById('elevSourceBadge');
+
+      if (state.waypoints.length < 2) {
+        state.routeCoords = state.waypoints.map(w => [w.lat, w.lng]);
+        state.totalDistanceKm = 0;
+        state.legDistancesKm = state.waypoints.length ? [0] : [];
+        state.elevProfile = [];
+        state.elevStats = { min: 0, max: 0, gain: 0, loss: 0 };
+        routePolyline.setLatLngs([]);
+        routeHitPolyline.setLatLngs([]);
+        setBadge(badge, 'Agregá 2+ puntos', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 border border-slate-600 whitespace-nowrap');
+        setBadge(elevBadge, 'Sin perfil', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400');
+        updateKPIs();
+        renderWaypointsList();
+        renderElevChart();
+        return;
+      }
+
+      setBadge(badge, 'Calculando…', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
+
+      let osrmOk = false;
+      try {
+        const coordStr = state.waypoints.map(w => `${w.lng},${w.lat}`).join(';');
+        const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson&steps=false`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('OSRM HTTP ' + resp.status);
+        const data = await resp.json();
+        if (data.code === 'Ok' && data.routes && data.routes[0]) {
+          const r = data.routes[0];
+          state.routeCoords = r.geometry.coordinates.map(c => [c[1], c[0]]);
+          state.totalDistanceKm = r.distance / 1000;
+          osrmOk = true;
+          if (Array.isArray(r.legs) && r.legs.length === state.waypoints.length - 1) {
+            const ld = [0];
+            let acc = 0;
+            r.legs.forEach(leg => { acc += (leg.distance || 0) / 1000; ld.push(acc); });
+            state.legDistancesKm = ld;
+          } else {
+            state.legDistancesKm = computeLegDistancesFromWaypoints(state.routeCoords);
+          }
+        }
+      } catch (err) {
+        osrmOk = false;
+      }
+
+      if (!osrmOk) {
+        state.routeCoords = state.waypoints.map(w => [w.lat, w.lng]);
+        const cum = computeCumulativeDistances(state.routeCoords);
+        state.totalDistanceKm = cum[cum.length - 1] || 0;
+        state.legDistancesKm = cum;
+        setBadge(badge, 'Línea directa (sin OSRM)', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
+      } else {
+        setBadge(badge, 'Ruta real (OSRM)', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap');
+      }
+      state.osrmOk = osrmOk;
+
+      routePolyline.setLatLngs(state.routeCoords);
+      routeHitPolyline.setLatLngs(state.routeCoords);
+      routePolyline.setStyle({ dashArray: osrmOk ? null : '8 6', color: osrmOk ? '#ea580c' : '#d97706' });
+      if (fitAfter) fitRouteBounds();
+
+      const samples = samplePoints(state.routeCoords, Math.min(70, Math.max(12, state.routeCoords.length)));
+      let elevLoaded = false;
+      try {
+        const lats = samples.map(p => p.lat.toFixed(4)).join(',');
+        const lngs = samples.map(p => p.lng.toFixed(4)).join(',');
+        const elevResp = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+        if (!elevResp.ok) throw new Error('Open-Meteo HTTP ' + elevResp.status);
+        const elevJson = await elevResp.json();
+        if (Array.isArray(elevJson.elevation) && elevJson.elevation.length === samples.length) {
+          let accKm = 0;
+          state.elevProfile = samples.map((pt, i) => {
+            if (i > 0) accKm += haversineKm(samples[i - 1].lat, samples[i - 1].lng, pt.lat, pt.lng);
+            return { distKm: accKm, elevM: Number(elevJson.elevation[i]), lat: pt.lat, lng: pt.lng };
+          });
+          const lastD = state.elevProfile[state.elevProfile.length - 1].distKm || 1;
+          const scale = state.totalDistanceKm > 0 ? state.totalDistanceKm / lastD : 1;
+          state.elevProfile.forEach(p => { p.distKm = p.distKm * scale; });
+
+          state.waypoints.forEach(wp => {
+            if (wp.elev === null || !isFinite(wp.elev)) {
+              let best = state.elevProfile[0], bd = Infinity;
+              state.elevProfile.forEach(p => {
+                const d = haversineKm(wp.lat, wp.lng, p.lat, p.lng);
+                if (d < bd) { bd = d; best = p; }
+              });
+              wp.elev = Math.round(best.elevM);
+            }
+          });
+          state.elevSource = 'Open-Meteo DEM 90 m';
+          setBadge(elevBadge, 'Open-Meteo DEM 90 m', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800');
+          elevLoaded = true;
+        }
+      } catch (err) {
+        elevLoaded = false;
+      }
+
+      if (!elevLoaded) {
+        state.elevProfile = state.waypoints.map((w, i) => ({
+          distKm: state.legDistancesKm[i] || 0,
+          elevM: isFinite(w.elev) && w.elev !== null ? Number(w.elev) : 0,
+          lat: w.lat,
+          lng: w.lng
+        }));
+        state.elevSource = 'Altitud de puntos de paso (sin API)';
+        setBadge(elevBadge, 'Altitud local (fallback)', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800');
+      }
+
+      let minE = Infinity, maxE = -Infinity, gain = 0, loss = 0;
+      state.elevProfile.forEach((pt, i) => {
+        if (pt.elevM < minE) minE = pt.elevM;
+        if (pt.elevM > maxE) maxE = pt.elevM;
+        if (i > 0) {
+          const diff = pt.elevM - state.elevProfile[i - 1].elevM;
+          if (diff > 2) gain += diff;
+          else if (diff < -2) loss += Math.abs(diff);
+        }
+      });
+      state.elevStats = {
+        min: isFinite(minE) ? Math.round(minE) : 0,
+        max: isFinite(maxE) ? Math.round(maxE) : 0,
+        gain: Math.round(gain),
+        loss: Math.round(loss)
+      };
+
+      saveState();
+      updateKPIs();
+      renderWaypointsList();
+      renderMarkers();
+      renderElevChart();
+    }
+
+    function updateKPIs() {
+      const dist = state.totalDistanceKm || 0;
+      const speed = Math.max(20, Number(state.moto.avgSpeedKmh) || 85);
+      const kmL = Math.max(5, Number(state.moto.kmPerLiter) || 22);
+      const tank = Math.max(3, Number(state.moto.tankLiters) || 14);
+      const hours = dist / speed;
+      const fuelL = dist / kmL;
+      const autonomyKm = kmL * tank;
+      const safeRangeKm = autonomyKm * 0.8;
+      const refuels = dist > 0 ? Math.max(0, Math.ceil(dist / safeRangeKm) - 1) : 0;
+
+      document.getElementById('kpiDistance').textContent = `${dist.toFixed(dist >= 100 ? 0 : 1)} km`;
+      document.getElementById('kpiDuration').textContent = formatDuration(hours);
+      document.getElementById('kpiFuel').textContent = `${fuelL.toFixed(1)} L`;
+
+      if (state.elevProfile.length > 0) {
+        document.getElementById('kpiElevMinMax').textContent = `${state.elevStats.max} / ${state.elevStats.min} m`;
+        document.getElementById('kpiElevGain').textContent = `+${state.elevStats.gain} / −${state.elevStats.loss} m`;
+      } else {
+        document.getElementById('kpiElevMinMax').textContent = '— / —';
+        document.getElementById('kpiElevGain').textContent = '— / —';
+      }
+
+      document.getElementById('autonomyCard').innerHTML = `
+        <div class="font-bold text-amber-900 dark:text-amber-300">Autonomía estimada</div>
+        <div>Con tanque lleno (${tank} L a ${kmL} km/L): <strong>${Math.round(autonomyKm)} km</strong> totales (reserva segura ~<strong>${Math.round(safeRangeKm)} km</strong>).</div>
+        <div>Paradas de combustible sugeridas: <strong>${refuels}</strong> ${refuels === 1 ? 'recarga' : 'recargas'}.</div>
+      `;
+    }
+
+    function renderElevChart() {
+      const ctx = document.getElementById('elevChart').getContext('2d');
+      if (elevChart) elevChart.destroy();
+      const dark = isDarkMode();
+      const gridColor = dark ? '#334155' : '#e2e8f0';
+      const tickColor = dark ? '#94a3b8' : '#64748b';
+
+      elevChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: state.elevProfile.map(p => `${p.distKm.toFixed(0)} km`),
+          datasets: [{
+            label: 'Altitud (m s.n.m.)',
+            data: state.elevProfile.map(p => Math.round(p.elevM)),
+            borderColor: '#ea580c',
+            backgroundColor: dark ? 'rgba(249, 115, 22, 0.22)' : 'rgba(234, 88, 12, 0.16)',
+            borderWidth: 2,
+            fill: true,
+            tension: 0.25,
+            pointRadius: state.elevProfile.length <= 15 ? 3 : 0,
+            pointHoverRadius: 5,
+            pointHoverBackgroundColor: dark ? '#f8fafc' : '#0f172a'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: (items) => {
+                  const pt = state.elevProfile[items[0].dataIndex];
+                  return pt ? `Km ${pt.distKm.toFixed(1)}` : '';
+                },
+                label: (item) => `${item.parsed.y} m s.n.m.`
+              }
+            }
+          },
+          onHover: (event, elements) => {
+            const info = document.getElementById('hoverInfoText');
+            if (elements && elements.length > 0) {
+              const pt = state.elevProfile[elements[0].index];
+              if (pt) {
+                hoverMarker.setLatLng([pt.lat, pt.lng]).addTo(map);
+                info.textContent = `Km ${pt.distKm.toFixed(1)} • ${Math.round(pt.elevM)} m s.n.m.`;
+              }
+            } else {
+              if (map.hasLayer(hoverMarker)) map.removeLayer(hoverMarker);
+              info.textContent = 'Pasá el mouse sobre el gráfico para ubicar en el mapa';
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 9, font: { size: 10 }, color: tickColor } },
+            y: { beginAtZero: false, grid: { color: gridColor }, ticks: { maxTicksLimit: 4, font: { size: 10 }, color: tickColor, callback: v => `${v} m` } }
+          }
+        }
+      });
+    }
+
+    // --- Exports ---
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function safeSlug(text) {
+      return (text || 'motoruta').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'motoruta';
+    }
+
+    // --- Saved Routes Library ---
+    function loadSavedLibrary() {
+      try {
+        const raw = localStorage.getItem(LIBRARY_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function persistSavedLibrary(arr) {
+      try {
+        localStorage.setItem(LIBRARY_KEY, JSON.stringify(arr));
+      } catch (e) {
+        showToast('No se pudo guardar en este navegador', 'err');
+      }
+    }
+
+    function saveCurrentRouteToLibrary() {
+      if (state.waypoints.length === 0) {
+        showToast('Agregá al menos 1 punto antes de guardar', 'warn');
+        return;
+      }
+      const lib = loadSavedLibrary();
+      const entry = {
+        id: 'route_' + Date.now(),
+        title: (state.title || 'Recorrido sin título').trim(),
+        notes: state.notes || '',
+        moto: { ...state.moto },
+        activeLayer: state.activeLayer,
+        distanceKm: state.totalDistanceKm || 0,
+        waypoints: state.waypoints.map(w => ({ ...w })),
+        savedAt: new Date().toISOString()
+      };
+      lib.unshift(entry);
+      persistSavedLibrary(lib);
+      renderSavedRoutesList();
+      showToast(`"${entry.title}" guardado en Mis Rutas`, 'ok');
+    }
+
+    function renderSavedRoutesList() {
+      const lib = loadSavedLibrary();
+      const countEl = document.getElementById('savedCountTab');
+      if (countEl) countEl.textContent = lib.length;
+      const list = document.getElementById('savedRoutesList');
+      if (!list) return;
+      if (lib.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-8 px-3 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400">
+            Todavía no guardaste recorridos. Armá tu ruta y tocá "Guardar ruta actual".
+          </div>`;
+        return;
+      }
+      list.innerHTML = lib.map(r => {
+        const dt = r.savedAt ? new Date(r.savedAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+        const kmTxt = isFinite(r.distanceKm) && r.distanceKm > 0 ? `${r.distanceKm.toFixed(1)} km` : '—';
+        return `
+          <div class="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 flex flex-col gap-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(r.title)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${(r.waypoints || []).length} puntos • ${kmTxt}${dt ? ` • ${dt}` : ''}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-lib-action="load" data-id="${r.id}"
+                class="flex-1 text-xs font-bold py-1.5 px-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:opacity-90 transition">
+                Cargar
+              </button>
+              <button type="button" data-lib-action="dup" data-id="${r.id}" title="Duplicar como ruta auxiliar"
+                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition">
+                Auxiliar
+              </button>
+              <button type="button" data-lib-action="del" data-id="${r.id}" title="Eliminar"
+                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition">
+                ✕
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // --- Google Maps Navigation Export ---
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Link copiado al portapapeles', 'ok');
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Link copiado al portapapeles', 'ok');
+      } catch (e) {
+        showToast('No se pudo copiar automáticamente', 'warn');
+      }
+      ta.remove();
+    }
+
+    function buildGoogleMapsUrl(slice) {
+      if (!slice || slice.length < 2) return '';
+      const origin = `${slice[0].lat},${slice[0].lng}`;
+      const destination = `${slice[slice.length - 1].lat},${slice[slice.length - 1].lng}`;
+      const mids = slice.slice(1, -1).map(w => `${w.lat},${w.lng}`).join('|');
+      let url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+      if (mids) url += `&waypoints=${encodeURIComponent(mids)}`;
+      return url;
+    }
+
+    function openGmapsModal() {
+      if (state.waypoints.length < 2) {
+        showToast('Agregá al menos 2 puntos para navegar en Google Maps', 'warn');
+        return;
+      }
+      const MAX_PTS = 10; // origin + up to 8 waypoints + destination (safe on mobile Google Maps app)
+      const chunks = [];
+      let start = 0;
+      while (start < state.waypoints.length - 1) {
+        const end = Math.min(start + MAX_PTS - 1, state.waypoints.length - 1);
+        chunks.push({
+          fromIdx: start + 1,
+          toIdx: end + 1,
+          slice: state.waypoints.slice(start, end + 1),
+          url: buildGoogleMapsUrl(state.waypoints.slice(start, end + 1))
+        });
+        if (end >= state.waypoints.length - 1) break;
+        start = end; // overlap junction point so continuity is preserved
+      }
+
+      const body = document.getElementById('gmapsModalBody');
+      const intro = chunks.length === 1
+        ? `<p class="text-xs text-slate-600 dark:text-slate-300">Tu recorrido entra completo en un único enlace de Google Maps (hasta 10 puntos por tramo en celular).</p>`
+        : `<p class="text-xs text-slate-600 dark:text-slate-300">Google Maps limita cada ruta a ~10 puntos en el celular. Dividimos tus <strong>${state.waypoints.length} puntos</strong> en <strong>${chunks.length} tramos conectados</strong> para que no pierdas ningún desvío.</p>`;
+
+      const cards = chunks.map((c, i) => `
+        <div class="border border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/70 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">
+              Tramo ${i + 1}: Puntos ${c.fromIdx} → ${c.toIdx}
+            </div>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">${c.slice.length} pts</span>
+          </div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            ${escapeHtml(c.slice[0].name)} → ${escapeHtml(c.slice[c.slice.length - 1].name)}
+          </div>
+          <div class="flex items-center gap-2">
+            <a href="${c.url}" target="_blank" rel="noopener noreferrer"
+              class="flex-1 text-center bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2.5 px-3 rounded-lg transition">
+              Abrir en Google Maps
+            </a>
+            <button type="button" data-copy-url="${escapeHtml(c.url)}"
+              class="px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+              Copiar
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      body.innerHTML = intro + cards;
+      body.querySelectorAll('button[data-copy-url]').forEach(btn => {
+        btn.addEventListener('click', () => copyTextToClipboard(btn.dataset.copyUrl));
+      });
+
+      const modal = document.getElementById('gmapsModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // --- GPS Geolocation ---
+    function locateUserGps() {
+      if (!navigator.geolocation) {
+        showToast('Tu navegador no soporta GPS', 'warn');
+        return;
+      }
+      showToast('Obteniendo ubicación GPS…', 'info');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = Number(pos.coords.latitude.toFixed(5));
+          const lng = Number(pos.coords.longitude.toFixed(5));
+          map.setView([lat, lng], 13);
+          if (state.waypoints.length === 0) {
+            addWaypoint({ name: 'Mi ubicación', lat, lng, type: 'inicio', elev: null, note: 'Inicio GPS' });
+            showToast('Ubicación agregada como Inicio', 'ok');
+          } else {
+            L.circleMarker([lat, lng], {
+              radius: 8, fillColor: '#2563eb', color: '#fff', weight: 2.5, fillOpacity: 1
+            }).addTo(map).bindPopup('Tu ubicación actual').openPopup();
+            showToast('Mapa centrado en tu ubicación GPS', 'ok');
+          }
+        },
+        () => showToast('No se pudo obtener permiso o señal GPS', 'warn'),
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    function exportGPX() {
+      if (state.waypoints.length === 0) {
+        showToast('Agregá puntos antes de exportar GPX', 'warn');
+        return;
+      }
+      const now = new Date().toISOString();
+      const wptsXml = state.waypoints.map((w, i) => `
+  <wpt lat="${w.lat}" lon="${w.lng}">
+    ${w.elev !== null && isFinite(w.elev) ? `<ele>${Math.round(w.elev)}</ele>` : ''}
+    <name>${escapeHtml(`${i + 1}. ${w.name}`)}</name>
+    <desc>${escapeHtml((WP_TYPES[w.type]?.label || 'Paso') + (w.note ? ' - ' + w.note : ''))}</desc>
+  </wpt>`).join('');
+      const trkPoints = state.elevProfile.length > 1
+        ? state.elevProfile.map(p => `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}"><ele>${Math.round(p.elevM)}</ele></trkpt>`).join('\n')
+        : state.routeCoords.map(c => `      <trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}"></trkpt>`).join('\n');
+      const gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="MotoRuta - ${AUTHOR_NAME}" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${escapeHtml(state.title)}</name>
+    <desc>${escapeHtml(state.notes)}</desc>
+    <author><name>${AUTHOR_NAME}</name></author>
+    <time>${now}</time>
+  </metadata>${wptsXml}
+  <trk>
+    <name>${escapeHtml(state.title)}</name>
+    <trkseg>
+${trkPoints}
+    </trkseg>
+  </trk>
+</gpx>`;
+      downloadFile(`${safeSlug(state.title)}.gpx`, gpx, 'application/gpx+xml');
+      showToast('Archivo GPX descargado', 'ok');
+    }
+
+    function buildElevSvg() {
+      const pts = state.elevProfile;
+      if (!pts || pts.length < 2) return '<p style="color:#64748b;font-size:12px;">Sin datos suficientes para perfil altimétrico.</p>';
+      const W = 720, H = 165, padL = 48, padR = 16, padT = 16, padB = 28;
+      const maxDist = Math.max(1, pts[pts.length - 1].distKm);
+      const minE = state.elevStats.min;
+      const maxE = Math.max(minE + 10, state.elevStats.max);
+      const x = d => padL + (d / maxDist) * (W - padL - padR);
+      const y = e => padT + (1 - (e - minE) / (maxE - minE)) * (H - padT - padB);
+      const linePts = pts.map(p => `${x(p.distKm).toFixed(1)},${y(p.elevM).toFixed(1)}`).join(' ');
+      const areaPts = `${padL},${H - padB} ${linePts} ${x(pts[pts.length - 1].distKm).toFixed(1)},${H - padB}`;
+      const yTicks = [minE, Math.round((minE + maxE) / 2), maxE].map(val =>
+        `<line x1="${padL}" y1="${y(val).toFixed(1)}" x2="${W - padR}" y2="${y(val).toFixed(1)}" stroke="#e2e8f0" stroke-width="1"/>
+         <text x="${padL - 6}" y="${(y(val) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#64748b">${val} m</text>`
+      ).join('');
+      const xTicks = [0, maxDist * 0.25, maxDist * 0.5, maxDist * 0.75, maxDist].map(val =>
+        `<text x="${x(val).toFixed(1)}" y="${H - 9}" text-anchor="middle" font-size="10" fill="#64748b">${val.toFixed(0)} km</text>`
+      ).join('');
+      return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;">${yTicks}<polygon points="${areaPts}" fill="rgba(234,88,12,0.18)"/><polyline points="${linePts}" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-linejoin="round"/>${xTicks}</svg>`;
+    }
+
+    function buildReportInnerHtml(includeMapDiv = true) {
+      const dist = state.totalDistanceKm || 0;
+      const hours = dist / Math.max(20, Number(state.moto.avgSpeedKmh) || 85);
+      const fuel = dist / Math.max(5, Number(state.moto.kmPerLiter) || 22);
+      const autonomy = (Number(state.moto.kmPerLiter) || 22) * (Number(state.moto.tankLiters) || 14);
+      const today = new Date().toLocaleDateString('es-AR', { year: 'numeric', month: 'long', day: 'numeric' });
+      const layerLabel = { topo: 'Topográfico', street: 'Calles', sat: 'Satélite', hybrid: 'Híbrido (Satélite + Rutas)' }[state.activeLayer] || 'Topográfico';
+
+      const rows = state.waypoints.map((w, i) => {
+        const meta = WP_TYPES[w.type] || WP_TYPES.paso;
+        const km = isFinite(state.legDistancesKm[i]) ? `${state.legDistancesKm[i].toFixed(1)} km` : '—';
+        const elev = (w.elev !== null && isFinite(w.elev)) ? `${Math.round(w.elev)} m` : '—';
+        return `
+          <tr>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0f172a;">${i + 1}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;">
+              <span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:600;color:#fff;background:${meta.color};">${meta.label}</span>
+            </td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${escapeHtml(w.name)}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;text-align:right;font-variant-numeric:tabular-nums;">${km}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;text-align:right;font-variant-numeric:tabular-nums;">${elev}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#475569;font-variant-numeric:tabular-nums;">${w.lat.toFixed(4)}, ${w.lng.toFixed(4)}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#334155;">${escapeHtml(w.note || '—')}</td>
+          </tr>`;
+      }).join('');
+
+      const mapSection = includeMapDiv ? `
+        <h2 style="font-size:14px;font-weight:800;margin:0 0 8px;">Mapa del recorrido (${layerLabel})</h2>
+        <div id="reportMap" style="width:100%;height:320px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;margin-bottom:18px;background:#e2e8f0;"></div>
+      ` : '';
+
+      return `
+        <div style="font-family:Inter,system-ui,-apple-system,sans-serif;color:#0f172a;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #f59e0b;padding-bottom:12px;margin-bottom:16px;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#d97706;">Informe de Hoja de Ruta • MotoRuta</div>
+              <h1 style="font-size:23px;font-weight:800;margin:4px 0 0;">${escapeHtml(state.title || 'Recorrido en moto')}</h1>
+            </div>
+            <div style="text-align:right;font-size:12px;color:#64748b;">
+              <div>Autor de la app: <strong style="color:#0f172a;">${AUTHOR_NAME}</strong></div>
+              <div>Generado: ${today}</div>
+              <div>Ruteo: ${state.osrmOk ? 'OSRM ruta real' : 'Línea directa'} • ${escapeHtml(state.elevSource)}</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin-bottom:18px;">
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Distancia total</div>
+              <div style="font-size:18px;font-weight:800;">${dist.toFixed(1)} km</div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Tiempo estimado</div>
+              <div style="font-size:18px;font-weight:800;">${formatDuration(hours)}</div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Altitud máx / mín</div>
+              <div style="font-size:16px;font-weight:800;">${state.elevStats.max} / ${state.elevStats.min} m</div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Desnivel + / −</div>
+              <div style="font-size:16px;font-weight:800;">+${state.elevStats.gain} / −${state.elevStats.loss} m</div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Combustible est.</div>
+              <div style="font-size:18px;font-weight:800;">${fuel.toFixed(1)} L</div>
+            </div>
+          </div>
+
+          ${mapSection}
+
+          <h2 style="font-size:14px;font-weight:800;margin:0 0 8px;">Perfil de altimetría</h2>
+          ${buildElevSvg()}
+
+          <h2 style="font-size:14px;font-weight:800;margin:18px 0 8px;">Itinerario y puntos de paso (${state.waypoints.length})</h2>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;">
+              <thead>
+                <tr style="background:#0f172a;color:#fff;text-align:left;">
+                  <th style="padding:7px 9px;">#</th>
+                  <th style="padding:7px 9px;">Tipo</th>
+                  <th style="padding:7px 9px;">Lugar</th>
+                  <th style="padding:7px 9px;text-align:right;">Km acum.</th>
+                  <th style="padding:7px 9px;text-align:right;">Altitud</th>
+                  <th style="padding:7px 9px;">Coordenadas</th>
+                  <th style="padding:7px 9px;">Notas</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+            <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:11px;font-size:12px;">
+              <div style="font-weight:700;color:#92400e;margin-bottom:4px;">Configuración de la moto</div>
+              <div>Velocidad crucero: <strong>${state.moto.avgSpeedKmh} km/h</strong></div>
+              <div>Consumo: <strong>${state.moto.kmPerLiter} km/L</strong> • Tanque: <strong>${state.moto.tankLiters} L</strong></div>
+              <div>Autonomía estimada: <strong>${Math.round(autonomy)} km</strong></div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;font-size:12px;">
+              <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Notas generales del recorrido</div>
+              <div style="color:#334155;white-space:pre-line;">${escapeHtml(state.notes || 'Sin notas adicionales.')}</div>
+            </div>
+          </div>
+
+          <div style="margin-top:18px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <span><strong>MotoRuta</strong> — Creado por <strong>${AUTHOR_NAME}</strong></span>
+            <span>Mapas: Esri / ArcGIS • Ruteo: OSRM • Altimetría: Open-Meteo</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function initReportMap() {
+      const container = document.getElementById('reportMap');
+      if (!container) return;
+      if (reportMapInstance) {
+        reportMapInstance.remove();
+        reportMapInstance = null;
+      }
+      reportMapInstance = L.map(container, { zoomControl: true, attributionControl: true });
+      buildLayerGroup(state.activeLayer).addTo(reportMapInstance);
+      if (state.routeCoords.length > 1) {
+        const line = L.polyline(state.routeCoords, {
+          color: '#ea580c',
+          weight: 5,
+          opacity: 0.95,
+          dashArray: state.osrmOk ? null : '8 6'
+        }).addTo(reportMapInstance);
+        reportMapInstance.fitBounds(line.getBounds(), { padding: [26, 26] });
+      } else if (state.waypoints.length > 0) {
+        reportMapInstance.fitBounds(L.latLngBounds(state.waypoints.map(w => [w.lat, w.lng])), { padding: [30, 30] });
+      }
+      state.waypoints.forEach((wp, idx) => {
+        const meta = WP_TYPES[wp.type] || WP_TYPES.paso;
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${meta.color};color:#fff;font-weight:700;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">${idx + 1}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+        L.marker([wp.lat, wp.lng], { icon }).bindPopup(`<strong>${idx + 1}. ${escapeHtml(wp.name)}</strong>`).addTo(reportMapInstance);
+      });
+      setTimeout(() => reportMapInstance && reportMapInstance.invalidateSize(), 150);
+    }
+
+    function openReportModal() {
+      if (state.waypoints.length < 2) {
+        showToast('Agregá al menos 2 puntos para generar el informe', 'warn');
+        return;
+      }
+      document.getElementById('reportPrintable').innerHTML = buildReportInnerHtml(true);
+      const modal = document.getElementById('reportModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      requestAnimationFrame(initReportMap);
+    }
+
+    function downloadStandaloneReportHtml() {
+      const inner = buildReportInnerHtml(true);
+      const mapDataJson = JSON.stringify({
+        tileUrls: TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo,
+        routeCoords: state.routeCoords,
+        osrmOk: state.osrmOk,
+        waypoints: state.waypoints.map((w, idx) => ({
+          idx: idx + 1,
+          name: w.name,
+          lat: w.lat,
+          lng: w.lng,
+          color: (WP_TYPES[w.type] || WP_TYPES.paso).color
+        }))
+      }).replace(/</g, '\\u003c');
+
+      const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>Informe - ${escapeHtml(state.title)} | MotoRuta</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
+  <style>
+    body{max-width:960px;margin:24px auto;padding:0 16px;background:#fff;font-family:Inter,system-ui,-apple-system,sans-serif;}
+    @media print { #reportMap { height: 320px !important; page-break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  ${inner}
+  <script>
+    (function(){
+      var d = ${mapDataJson};
+      var m = L.map('reportMap');
+      d.tileUrls.forEach(function(u, i){
+        L.tileLayer(u, { maxZoom: 18, opacity: i === 0 ? 1 : 0.95, attribution: i === 0 ? 'Tiles © Esri / ArcGIS' : '' }).addTo(m);
+      });
+      if (d.routeCoords && d.routeCoords.length > 1) {
+        var line = L.polyline(d.routeCoords, { color: '#ea580c', weight: 5, opacity: 0.95, dashArray: d.osrmOk ? null : '8 6' }).addTo(m);
+        m.fitBounds(line.getBounds(), { padding: [26, 26] });
+      }
+      d.waypoints.forEach(function(wp){
+        var ic = L.divIcon({
+          className: '',
+          html: '<div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:' + wp.color + ';color:#fff;font-weight:700;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">' + wp.idx + '</div>',
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+        L.marker([wp.lat, wp.lng], { icon: ic }).bindPopup('<strong>' + wp.idx + '. ' + wp.name + '</strong>').addTo(m);
+      });
+    })();
+  <\/script>
+</body>
+</html>`;
+      downloadFile(`informe-${safeSlug(state.title)}.html`, html, 'text/html;charset=utf-8');
+      showToast('Informe HTML con mapa descargado', 'ok');
+    }
+
+    // --- Event Binding ---
+    function bindEvents() {
+      // Theme toggle
+      document.getElementById('btnThemeToggle').addEventListener('click', () => {
+        applyTheme(isDarkMode() ? 'light' : 'dark');
+      });
+
+      // Collapse / expand elevation profile
+      document.getElementById('btnToggleElev').addEventListener('click', () => {
+        elevCollapsed = !elevCollapsed;
+        document.getElementById('elevChartWrap').classList.toggle('hidden', elevCollapsed);
+        document.getElementById('btnToggleElev').textContent = elevCollapsed ? 'Mostrar' : 'Ocultar';
+        if (!elevCollapsed) renderElevChart();
+      });
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            if (b.dataset.tab === target) {
+              b.className = 'tab-btn flex-1 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-amber-500 text-slate-900 dark:text-white bg-white dark:bg-slate-900 flex items-center justify-center gap-1.5';
+            } else {
+              b.className = 'tab-btn flex-1 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center gap-1.5';
+            }
+          });
+          document.getElementById('tab-puntos').classList.toggle('hidden', target !== 'puntos');
+          document.getElementById('tab-rutas').classList.toggle('hidden', target !== 'rutas');
+          document.getElementById('tab-rutas').classList.toggle('flex', target === 'rutas');
+          document.getElementById('tab-moto').classList.toggle('hidden', target !== 'moto');
+          document.getElementById('tab-moto').classList.toggle('flex', target === 'moto');
+        });
+      });
+
+      // Layer switcher
+      document.querySelectorAll('.layer-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchLayer(btn.dataset.layer));
+      });
+
+      // Inputs
+      document.getElementById('routeTitleInput').addEventListener('input', (e) => {
+        state.title = e.target.value;
+        saveState();
+      });
+      document.getElementById('routeNotesInput').addEventListener('input', (e) => {
+        state.notes = e.target.value;
+        saveState();
+      });
+      ['avgSpeedInput', 'kmPerLiterInput', 'tankLitersInput'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => {
+          state.moto.avgSpeedKmh = Math.max(20, Number(document.getElementById('avgSpeedInput').value) || 85);
+          state.moto.kmPerLiter = Math.max(5, Number(document.getElementById('kmPerLiterInput').value) || 22);
+          state.moto.tankLiters = Math.max(3, Number(document.getElementById('tankLitersInput').value) || 14);
+          saveState();
+          updateKPIs();
+        });
+      });
+
+      // Live city search (Open-Meteo Geocoding API)
+      const searchInput = document.getElementById('citySearchInput');
+      const searchResults = document.getElementById('citySearchResults');
+
+      async function runCitySearch() {
+        const q = searchInput.value.trim();
+        if (q.length < 2) {
+          searchResults.classList.add('hidden');
+          searchResults.innerHTML = '';
+          return;
+        }
+        searchResults.classList.remove('hidden');
+        searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Buscando…</div>';
+        try {
+          const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=es&format=json`;
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const data = await resp.json();
+          const items = Array.isArray(data.results) ? data.results : [];
+          if (items.length === 0) {
+            searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Sin resultados. Probá otro nombre o usá coordenadas.</div>';
+            return;
+          }
+          searchResults.innerHTML = items.map((r, i) => {
+            const sub = [r.admin1, r.country].filter(Boolean).join(', ');
+            const elevTxt = isFinite(r.elevation) ? ` • ${Math.round(r.elevation)} m` : '';
+            return `<button type="button" data-idx="${i}" class="w-full text-left px-3 py-2 hover:bg-amber-50 dark:hover:bg-slate-800 transition flex flex-col">
+              <span class="text-xs font-semibold text-slate-900 dark:text-white">${escapeHtml(r.name)}</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400">${escapeHtml(sub)}${elevTxt}</span>
+            </button>`;
+          }).join('');
+          searchResults.querySelectorAll('button[data-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const r = items[Number(btn.dataset.idx)];
+              const fullName = r.admin1 ? `${r.name}, ${r.admin1}` : r.name;
+              addWaypoint({
+                name: fullName,
+                lat: Number(r.latitude.toFixed(5)),
+                lng: Number(r.longitude.toFixed(5)),
+                type: state.waypoints.length === 0 ? 'inicio' : 'paso',
+                elev: isFinite(r.elevation) ? Math.round(r.elevation) : null,
+                note: ''
+              });
+              map.setView([r.latitude, r.longitude], Math.max(map.getZoom(), 9));
+              searchInput.value = '';
+              searchResults.classList.add('hidden');
+              searchResults.innerHTML = '';
+              showToast(`${fullName} agregado al recorrido`, 'ok');
+            });
+          });
+        } catch (err) {
+          searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-rose-600 dark:text-rose-400">No se pudo conectar al buscador. Usá coordenadas o clic en el mapa.</div>';
+        }
+      }
+
+      document.getElementById('btnCitySearch').addEventListener('click', runCitySearch);
+      searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(runCitySearch, 300);
+      });
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(searchTimer);
+          runCitySearch();
+        }
+      });
+      document.addEventListener('click', (e) => {
+        if (!searchResults.contains(e.target) && e.target !== searchInput && e.target.id !== 'btnCitySearch') {
+          searchResults.classList.add('hidden');
+        }
+      });
+
+      // Coordinate add
+      document.getElementById('btnAddCoord').addEventListener('click', () => {
+        const raw = document.getElementById('coordInput').value.trim();
+        const match = raw.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+        if (!match) {
+          showToast('Formato inválido. Usá: -32.58, -61.17', 'warn');
+          return;
+        }
+        const lat = Number(match[1]);
+        const lng = Number(match[2]);
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          showToast('Coordenadas fuera de rango', 'warn');
+          return;
+        }
+        addWaypoint({ name: `Coord (${lat.toFixed(3)}, ${lng.toFixed(3)})`, lat, lng, type: state.waypoints.length === 0 ? 'inicio' : 'paso', elev: null, note: '' });
+        document.getElementById('coordInput').value = '';
+        showToast('Coordenada agregada', 'ok');
+      });
+
+      // Reverse / Fit / Clear
+      document.getElementById('btnReverseRoute').addEventListener('click', () => {
+        if (state.waypoints.length < 2) return;
+        state.waypoints.reverse();
+        saveState();
+        renderMarkers();
+        renderWaypointsList();
+        recalculateRoute(true);
+        showToast('Orden de la ruta invertido', 'info');
+      });
+
+      document.getElementById('btnFitBounds').addEventListener('click', fitRouteBounds);
+
+      document.getElementById('btnClearRoute').addEventListener('click', () => {
+        state.waypoints = [];
+        state.routeCoords = [];
+        state.totalDistanceKm = 0;
+        state.legDistancesKm = [];
+        state.elevProfile = [];
+        saveState();
+        renderMarkers();
+        renderWaypointsList();
+        recalculateRoute(false);
+        showToast('Ruta vaciada', 'info');
+      });
+
+      // Waypoint list delegated actions
+      document.getElementById('waypointsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'up') moveWaypoint(Number(btn.dataset.idx), -1);
+        else if (action === 'down') moveWaypoint(Number(btn.dataset.idx), 1);
+        else if (action === 'mid') insertMidpointAfter(Number(btn.dataset.idx));
+        else if (action === 'del') removeWaypoint(btn.dataset.id);
+        else if (action === 'edit') openEditModal(btn.dataset.id);
+        else if (action === 'focus') {
+          const wp = state.waypoints.find(w => w.id === btn.dataset.id);
+          if (wp) map.setView([wp.lat, wp.lng], Math.max(map.getZoom(), 11));
+        }
+      });
+
+      // Edit modal
+      document.getElementById('btnCloseEdit').addEventListener('click', closeEditModal);
+      document.getElementById('btnCancelEdit').addEventListener('click', closeEditModal);
+      document.getElementById('editWpForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('editWpId').value;
+        const wp = state.waypoints.find(w => w.id === id);
+        if (!wp) return;
+        wp.name = document.getElementById('editWpName').value.trim() || wp.name;
+        wp.type = document.getElementById('editWpType').value;
+        const elevVal = document.getElementById('editWpElev').value;
+        wp.elev = elevVal !== '' ? Number(elevVal) : null;
+        wp.lat = Number(document.getElementById('editWpLat').value);
+        wp.lng = Number(document.getElementById('editWpLng').value);
+        wp.note = document.getElementById('editWpNote').value.trim();
+        closeEditModal();
+        saveState();
+        renderMarkers();
+        renderWaypointsList();
+        scheduleRecalc();
+        showToast('Punto actualizado', 'ok');
+      });
+
+      // Google Maps & GPS
+      document.getElementById('btnOpenGmaps').addEventListener('click', openGmapsModal);
+      document.getElementById('btnCloseGmaps').addEventListener('click', () => {
+        document.getElementById('gmapsModal').classList.add('hidden');
+        document.getElementById('gmapsModal').classList.remove('flex');
+      });
+      document.getElementById('btnMyLocation').addEventListener('click', locateUserGps);
+
+      // Saved Routes Library
+      document.getElementById('btnSaveToLibrary').addEventListener('click', saveCurrentRouteToLibrary);
+      document.getElementById('btnNewRoute').addEventListener('click', () => {
+        state.title = 'Nuevo recorrido';
+        state.notes = '';
+        state.waypoints = [];
+        state.routeCoords = [];
+        state.totalDistanceKm = 0;
+        state.legDistancesKm = [];
+        state.elevProfile = [];
+        syncInputsFromState();
+        saveState();
+        renderMarkers();
+        renderWaypointsList();
+        recalculateRoute(false);
+        showToast('Listo para armar una ruta nueva', 'info');
+      });
+      document.getElementById('savedRoutesList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-lib-action]');
+        if (!btn) return;
+        const action = btn.dataset.libAction;
+        const id = btn.dataset.id;
+        const lib = loadSavedLibrary();
+        const found = lib.find(r => r.id === id);
+        if (!found) return;
+        if (action === 'load') {
+          state.title = found.title;
+          state.notes = found.notes || '';
+          state.waypoints = (found.waypoints || []).map(w => ({ ...w }));
+          if (found.moto) state.moto = { ...found.moto };
+          if (found.activeLayer && TILE_LAYERS[found.activeLayer]) switchLayer(found.activeLayer);
+          syncInputsFromState();
+          saveState();
+          renderMarkers();
+          renderWaypointsList();
+          recalculateRoute(true);
+          showToast(`Cargado: ${found.title}`, 'ok');
+        } else if (action === 'dup') {
+          const copy = {
+            ...found,
+            id: 'route_' + Date.now(),
+            title: `${found.title} (auxiliar)`,
+            waypoints: (found.waypoints || []).map(w => ({ ...w })),
+            savedAt: new Date().toISOString()
+          };
+          lib.unshift(copy);
+          persistSavedLibrary(lib);
+          renderSavedRoutesList();
+          showToast('Copia auxiliar creada', 'ok');
+        } else if (action === 'del') {
+          persistSavedLibrary(lib.filter(r => r.id !== id));
+          renderSavedRoutesList();
+          showToast('Ruta eliminada', 'info');
+        }
+      });
+
+      // Exports
+      document.getElementById('btnExportGpx').addEventListener('click', exportGPX);
+      document.getElementById('btnSaveJson').addEventListener('click', () => {
+        const data = JSON.stringify({
+          title: state.title,
+          author: AUTHOR_NAME,
+          notes: state.notes,
+          moto: state.moto,
+          activeLayer: state.activeLayer,
+          waypoints: state.waypoints
+        }, null, 2);
+        downloadFile(`${safeSlug(state.title)}.json`, data, 'application/json');
+        showToast('Ruta guardada en .JSON', 'ok');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!parsed || !Array.isArray(parsed.waypoints)) throw new Error('inválido');
+            state.title = parsed.title || 'Ruta importada';
+            state.notes = parsed.notes || '';
+            if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) switchLayer(parsed.activeLayer);
+            state.waypoints = parsed.waypoints.map((w, i) => ({
+              id: w.id || ('wp_' + i + '_' + Date.now()),
+              name: w.name || `Punto ${i + 1}`,
+              lat: Number(w.lat),
+              lng: Number(w.lng),
+              type: w.type || 'paso',
+              elev: (w.elev !== null && w.elev !== undefined && isFinite(w.elev)) ? Number(w.elev) : null,
+              note: w.note || ''
+            })).filter(w => isFinite(w.lat) && isFinite(w.lng));
+            if (parsed.moto) {
+              state.moto = {
+                avgSpeedKmh: Math.max(20, Number(parsed.moto.avgSpeedKmh) || 85),
+                kmPerLiter: Math.max(5, Number(parsed.moto.kmPerLiter) || 22),
+                tankLiters: Math.max(3, Number(parsed.moto.tankLiters) || 14)
+              };
+            }
+            syncInputsFromState();
+            saveState();
+            renderMarkers();
+            renderWaypointsList();
+            recalculateRoute(true);
+            showToast('Ruta importada correctamente', 'ok');
+          } catch (err) {
+            showToast('No se pudo leer el archivo JSON', 'err');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      // Report modal
+      document.getElementById('btnOpenReport').addEventListener('click', openReportModal);
+      document.getElementById('btnCloseReport').addEventListener('click', () => {
+        document.getElementById('reportModal').classList.add('hidden');
+        document.getElementById('reportModal').classList.remove('flex');
+        if (reportMapInstance) {
+          reportMapInstance.remove();
+          reportMapInstance = null;
+        }
+      });
+      document.getElementById('btnPrintReport').addEventListener('click', () => {
+        if (reportMapInstance) reportMapInstance.invalidateSize();
+        setTimeout(() => window.print(), 100);
+      });
+      document.getElementById('btnDownloadReportHtml').addEventListener('click', downloadStandaloneReportHtml);
+    }
+
+    function syncInputsFromState() {
+      document.getElementById('routeTitleInput').value = state.title;
+      document.getElementById('routeNotesInput').value = state.notes;
+      document.getElementById('avgSpeedInput').value = state.moto.avgSpeedKmh;
+      document.getElementById('kmPerLiterInput').value = state.moto.kmPerLiter;
+      document.getElementById('tankLitersInput').value = state.moto.tankLiters;
+    }
+
+    // --- Boot ---
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      initTheme();
+      loadSavedState();
+      initMap();
+      syncInputsFromState();
+      bindEvents();
+      renderMarkers();
+      renderWaypointsList();
+      if (state.waypoints.length > 0) {
+        recalculateRoute(true);
+      } else {
+        map.setView([-32.5858, -61.1678], 7);
+        recalculateRoute(false);
+      }
+    });
+  </script>
+</body>
+</html>
