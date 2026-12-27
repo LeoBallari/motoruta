@@ -13,6 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <title>MotoRuta — Planificador de Recorridos y Altimetría | Leandro Ballari</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -335,7 +336,6 @@
       .xl\:w-\[390px\] { width: 390px; }
     }
 
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
     }
@@ -384,32 +384,15 @@
       background: transparent;
     }
     @media print {
-      body * {
-        visibility: hidden;
-      }
-      #reportModal, #reportPrintable, #reportPrintable * {
-        visibility: visible;
-      }
-      #reportModal {
-        position: static !important;
-        background: #fff !important;
-        padding: 0 !important;
-        overflow: visible !important;
-      }
-      #reportDialog {
-        box-shadow: none !important;
-        border: none !important;
-        max-height: none !important;
-        width: 100% !important;
-        max-width: 100% !important;
-      }
-      #reportMap {
-        height: 320px !important;
-        page-break-inside: avoid;
-      }
-      .no-print {
-        display: none !important;
-      }
+      body.report-open { background: #fff !important; display: block !important; min-height: 0 !important; }
+      body.report-open > *:not(#reportModal) { display: none !important; }
+      #reportModal { position: static !important; display: block !important; background: #fff !important; padding: 0 !important; overflow: visible !important; backdrop-filter: none !important; }
+      #reportDialog, #reportPrintable { display: block !important; overflow: visible !important; max-height: none !important; width: 100% !important; max-width: 100% !important; box-shadow: none !important; border: none !important; }
+      #reportPrintable { padding: 0 !important; }
+      #reportMap { height: 320px !important; page-break-inside: avoid; }
+      #reportPrintable tr, #reportPrintable svg { page-break-inside: avoid; }
+      #reportPrintable * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .no-print { display: none !important; }
     }
   </style>
 </head>
@@ -542,7 +525,7 @@
           </div>
 
           <!-- Waypoints List -->
-          <div id="waypointsList" class="flex flex-col gap-2 max-h-[430px] overflow-y-auto pr-1 scrollbar-thin"></div>
+          <div id="waypointsList" class="flex flex-col gap-1 max-h-[430px] overflow-y-auto pr-1 scrollbar-thin"></div>
 
           <!-- File Save / Load -->
           <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
@@ -683,7 +666,7 @@
   <!-- Footer -->
   <footer class="max-w-[1640px] w-full mx-auto px-3 sm:px-5 pb-3 pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
     <span><strong>MotoRuta</strong> — Creado por <strong class="text-slate-700 dark:text-slate-200">Leandro Ballari</strong></span>
-    <span>Mapas: Esri / ArcGIS • Ruteo: OSRM • Geocodificación y Altimetría: Open-Meteo</span>
+    <span>Mapas: Esri / ArcGIS • Ruteo: OSRM • Geocodificación y Altimetría: Open-Meteo • Localidades: © OpenStreetMap</span>
   </footer>
 
   <!-- Edit Waypoint Modal -->
@@ -715,17 +698,17 @@
           </div>
           <div>
             <label for="editWpElev" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Altitud (m s.n.m.)</label>
-            <input id="editWpElev" type="number" step="1" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <input id="editWpElev" type="number" step="any" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label for="editWpLat" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Latitud</label>
-            <input id="editWpLat" type="number" step="0.0001" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <input id="editWpLat" type="number" step="any" min="-90" max="90" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
           </div>
           <div>
             <label for="editWpLng" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Longitud</label>
-            <input id="editWpLng" type="number" step="0.0001" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <input id="editWpLng" type="number" step="any" min="-180" max="180" required class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
           </div>
         </div>
         <div>
@@ -795,7 +778,7 @@
       </div>
       <div class="p-4 flex flex-col gap-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
         <p class="text-xs text-slate-600 dark:text-slate-300">
-          Toda la ruta (puntos, notas, consumo y mapa) va codificada dentro de este enlace. Al abrirlo en el celular o compartirlo con amigos, <strong>MotoRuta carga el recorrido automáticamente</strong> sin necesidad de subir archivos ni crear cuentas.
+          Toda la ruta (puntos, notas, velocidad y mapa) va codificada dentro de este enlace. Al abrirlo en el celular o compartirlo con amigos, <strong>MotoRuta carga el recorrido automáticamente</strong> sin necesidad de subir archivos ni crear cuentas.
         </p>
         <div class="flex gap-1.5">
           <input id="shareUrlInput" type="text" readonly
@@ -838,6 +821,38 @@
       mirador:     { label: 'Mirador',     color: '#8b5cf6' },
       destino:     { label: 'Destino',     color: '#0f172a' }
     };
+
+    const AUTO_NAME = /^(Punto \d+|Desvío \d+|Coord \(.*\)|Mi ubicación)$/;
+    const cityOnly = name => AUTO_NAME.test(name) ? name : (String(name).split(',')[0].trim() || name);
+    const cityTried = new Set();
+    let cityBusy = false;
+
+    // Reemplaza "Punto 3" / "Desvío 1" por la localidad (OpenStreetMap, máx. 1 consulta por segundo)
+    async function fillCityNames() {
+      if (cityBusy) return;
+      cityBusy = true;
+      const keyOf = w => `${w.lat},${w.lng}`;
+      let wp;
+      while ((wp = state.waypoints.find(w => AUTO_NAME.test(w.name) && !cityTried.has(keyOf(w))))) {
+        const key = keyOf(wp);
+        cityTried.add(key);
+        try {
+          const resp = await fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=13&accept-language=es&lat=${wp.lat}&lon=${wp.lng}`);
+          const a = (await resp.json()).address || {};
+          const city = a.city || a.town || a.village || a.hamlet || a.municipality || a.county;
+          // No pisar un renombre ni un punto que se movió mientras se consultaba
+          if (city && AUTO_NAME.test(wp.name) && keyOf(wp) === key) {
+            wp.name = city.replace(/^(Municipio|Comuna) de /, '');
+            wp.autoCity = true;
+            saveState();
+            renderMarkers();
+            renderWaypointsList();
+          }
+        } catch (e) {}
+        await new Promise(r => setTimeout(r, 1100));
+      }
+      cityBusy = false;
+    }
 
     const TILE_LAYERS = {
       topo:     { label: 'ArcGIS Topográfico', attr: 'Tiles © Esri / ArcGIS', maxZoom: 18, urls: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'] },
@@ -889,6 +904,7 @@
 
     let map, baseLayerGroup, routePolyline, routeHitPolyline, previewPolyline, previewMarker, hoverMarker;
     let markersLayer = null;
+    let gpsMarker = null;
     let elevChart = null;
     let reportMapInstance = null;
     let recalcTimer = null;
@@ -1048,13 +1064,7 @@
       renderMarkers();
       renderWaypointsList();
       renderSavedRoutesList();
-      if (state.legGeometries.length === state.waypoints.length - 2) {
-        const p = state.waypoints[idx], m = state.waypoints[idx + 1], n = state.waypoints[idx + 2];
-        state.legGeometries.splice(idx, 1, [[p.lat, p.lng], [m.lat, m.lng]], [[m.lat, m.lng], [n.lat, n.lng]]);
-        state.legDistances.splice(idx, 1, haversineKm(p.lat, p.lng, m.lat, m.lng), haversineKm(m.lat, m.lng, n.lat, n.lng));
-        state.legOk.splice(idx, 1, false, false);
-      }
-      patchRouteSegments([idx, idx + 1], { checkWpIndex: idx + 1 });
+      recalculateRoute(false, { checkWpIndex: idx + 1 });
       showToast('Punto intermedio insertado: arrastralo en el mapa', 'ok');
     }
 
@@ -1079,7 +1089,8 @@
       const cfg = TILE_LAYERS[key] || TILE_LAYERS.topo;
       return L.layerGroup(
         cfg.urls.map((url, idx) => L.tileLayer(url, {
-          maxZoom: cfg.maxZoom || 18,
+          maxZoom: 19,
+          maxNativeZoom: cfg.maxZoom || 18,
           opacity: idx === 0 ? 1 : 0.95,
           zIndex: 1 + idx,
           attribution: idx === 0 ? cfg.attr : ''
@@ -1135,27 +1146,32 @@
         fillOpacity: 1
       });
 
-      routeHitPolyline.on('mousedown', (e) => {
-        if (state.waypoints.length < 2) return;
-        L.DomEvent.stopPropagation(e);
-        L.DomEvent.preventDefault(e);
-        const legIdx = findClosestLegIndex(e.latlng.lat, e.latlng.lng);
+      // Pointer Events: el mismo arrastre funciona con mouse, dedo y lápiz
+      const hitEl = routeHitPolyline.getElement();
+      hitEl.style.touchAction = 'none';
+      hitEl.addEventListener('pointerdown', (ev) => {
+        if (!ev.isPrimary || ev.button !== 0 || state.waypoints.length < 2) return;
+        ev.stopPropagation();
+        ev.preventDefault();
+        const ll = map.mouseEventToLatLng(ev);
+        const legIdx = findClosestLegIndex(ll.lat, ll.lng);
         dragBend = { active: true, insertIdx: legIdx + 1 };
         map.dragging.disable();
         routeHitPolyline.closeTooltip();
         const a = state.waypoints[legIdx];
         const b = state.waypoints[legIdx + 1];
-        previewPolyline.setLatLngs([[a.lat, a.lng], [e.latlng.lat, e.latlng.lng], [b.lat, b.lng]]).addTo(map);
-        previewMarker.setLatLng(e.latlng).addTo(map);
+        previewPolyline.setLatLngs([[a.lat, a.lng], [ll.lat, ll.lng], [b.lat, b.lng]]).addTo(map);
+        previewMarker.setLatLng(ll).addTo(map);
       });
 
-      map.on('mousemove', (e) => {
+      document.addEventListener('pointermove', (ev) => {
         if (!dragBend.active) return;
         const a = state.waypoints[dragBend.insertIdx - 1];
         const b = state.waypoints[dragBend.insertIdx];
         if (!a || !b) return;
-        previewPolyline.setLatLngs([[a.lat, a.lng], [e.latlng.lat, e.latlng.lng], [b.lat, b.lng]]);
-        previewMarker.setLatLng(e.latlng);
+        const ll = map.mouseEventToLatLng(ev);
+        previewPolyline.setLatLngs([[a.lat, a.lng], [ll.lat, ll.lng], [b.lat, b.lng]]);
+        previewMarker.setLatLng(ll);
       });
 
       const finishDragBend = (latlng) => {
@@ -1177,25 +1193,19 @@
           elev: null,
           note: 'Punto intermedio agregado arrastrando el trayecto'
         });
-        if (state.legGeometries.length === state.waypoints.length - 2) {
-          const a = state.waypoints[idx - 1], m = state.waypoints[idx], b = state.waypoints[idx + 1];
-          state.legGeometries.splice(idx - 1, 1, [[a.lat, a.lng], [m.lat, m.lng]], [[m.lat, m.lng], [b.lat, b.lng]]);
-          state.legDistances.splice(idx - 1, 1, haversineKm(a.lat, a.lng, m.lat, m.lng), haversineKm(m.lat, m.lng, b.lat, b.lng));
-          state.legOk.splice(idx - 1, 1, false, false);
-        }
         saveState();
         renderMarkers();
         renderWaypointsList();
-        patchRouteSegments([idx - 1, idx], { checkWpIndex: idx });
+        recalculateRoute(false, { checkWpIndex: idx });
         showToast('Trayecto modificado con nuevo punto intermedio', 'ok');
       };
 
-      map.on('mouseup', (e) => {
-        if (dragBend.active) finishDragBend(e.latlng);
+      document.addEventListener('pointerup', (ev) => {
+        if (!dragBend.active) return;
+        const overMap = map.getContainer().contains(document.elementFromPoint(ev.clientX, ev.clientY));
+        finishDragBend(overMap ? map.mouseEventToLatLng(ev) : null);
       });
-      document.addEventListener('mouseup', () => {
-        if (dragBend.active) finishDragBend(null);
-      });
+      document.addEventListener('pointercancel', () => finishDragBend(null));
 
       map.on('click', (e) => {
         if (dragBend.active || (Date.now() - lastDragEndTime < 400)) return;
@@ -1231,6 +1241,9 @@
     function findBestInsertIndex(lat, lng) {
       const n = state.waypoints.length;
       if (n < 2) return n;
+
+      // Volver a pasar por un lugar ya marcado (circuito o vuelta) siempre va al final
+      if (state.waypoints.some(w => haversineKm(lat, lng, w.lat, w.lng) < 1)) return n;
 
       // Measure cheapest extra distance to insert C inside each existing leg i -> i+1
       let bestIdx = n;
@@ -1284,55 +1297,22 @@
         lng,
         type: wp.type || (state.waypoints.length === 0 ? 'inicio' : 'paso'),
         elev: (wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev)) ? Number(wp.elev) : null,
-        note: wp.note || ''
+        note: wp.note || '',
+        autoCity: Boolean(wp.autoCity)
       };
 
       const prevLen = state.waypoints.length;
       const insertAt = opts.forceEnd ? prevLen : findBestInsertIndex(lat, lng);
       state.waypoints.splice(insertAt, 0, newWp);
-
-      // Update cached legs cleanly for fast per-segment re-routing
-      if (prevLen >= 2 && state.legGeometries.length === prevLen - 1) {
-        if (insertAt > 0 && insertAt < prevLen) {
-          const a = state.waypoints[insertAt - 1];
-          const b = state.waypoints[insertAt + 1];
-          state.legGeometries.splice(insertAt - 1, 1, [[a.lat, a.lng], [lat, lng]], [[lat, lng], [b.lat, b.lng]]);
-          state.legDistances.splice(insertAt - 1, 1, haversineKm(a.lat, a.lng, lat, lng), haversineKm(lat, lng, b.lat, b.lng));
-          state.legOk.splice(insertAt - 1, 1, false, false);
-          saveState();
-          renderMarkers();
-          renderWaypointsList();
-          patchRouteSegments([insertAt - 1, insertAt], { checkWpIndex: insertAt });
-          showToast(`Insertado entre "${a.name}" y "${b.name}"`, 'ok');
-          return insertAt;
-        } else if (insertAt === 0) {
-          const next = state.waypoints[1];
-          state.legGeometries.unshift([[lat, lng], [next.lat, next.lng]]);
-          state.legDistances.unshift(haversineKm(lat, lng, next.lat, next.lng));
-          state.legOk.unshift(false);
-          saveState();
-          renderMarkers();
-          renderWaypointsList();
-          patchRouteSegments([0], { checkWpIndex: 0 });
-          showToast(`Insertado al inicio, antes de "${next.name}"`, 'ok');
-          return insertAt;
-        } else {
-          const prev = state.waypoints[prevLen - 1];
-          state.legGeometries.push([[prev.lat, prev.lng], [lat, lng]]);
-          state.legDistances.push(haversineKm(prev.lat, prev.lng, lat, lng));
-          state.legOk.push(false);
-          saveState();
-          renderMarkers();
-          renderWaypointsList();
-          patchRouteSegments([prevLen - 1], { checkWpIndex: prevLen });
-          return insertAt;
-        }
-      }
-
       saveState();
       renderMarkers();
       renderWaypointsList();
-      scheduleRecalc();
+      if (prevLen >= 2 && insertAt === 0) {
+        showToast(`Insertado al inicio, antes de "${state.waypoints[1].name}"`, 'ok');
+      } else if (prevLen >= 2 && insertAt < prevLen) {
+        showToast(`Insertado entre "${state.waypoints[insertAt - 1].name}" y "${state.waypoints[insertAt + 1].name}"`, 'ok');
+      }
+      recalculateRoute(false, { checkWpIndex: insertAt });
       return insertAt;
     }
 
@@ -1382,6 +1362,7 @@
       const cleaned = String(newName || '').trim();
       if (!cleaned || cleaned === wp.name) return false;
       wp.name = cleaned;
+      wp.autoCity = false;
       saveState();
       renderMarkers();
       renderWaypointsList();
@@ -1447,9 +1428,10 @@
           wp.lat = Number(pos.lat.toFixed(5));
           wp.lng = Number(pos.lng.toFixed(5));
           wp.elev = null;
+          if (wp.autoCity) wp.name = `Punto ${idx + 1}`;
           saveState();
           renderWaypointsList();
-          patchRouteSegments([idx - 1, idx], { checkWpIndex: idx });
+          recalculateRoute(false, { checkWpIndex: idx });
         });
         marker.addTo(markersLayer);
       });
@@ -1468,31 +1450,24 @@
 
       list.innerHTML = state.waypoints.map((wp, idx) => {
         const meta = WP_TYPES[wp.type] || WP_TYPES.paso;
-        const km = state.legDistancesKm[idx];
-        const kmStr = isFinite(km) ? `${km.toFixed(km >= 100 ? 0 : 1)} km` : '—';
-        const elevStr = (wp.elev !== null && isFinite(wp.elev)) ? `${Math.round(wp.elev)} m` : '';
-        const shortName = String(wp.name || '').split(',')[0].trim() || wp.name;
+        const last = idx === state.waypoints.length - 1;
         return `
-          <div class="group border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-center gap-1.5">
+          <div class="border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-center gap-2 shrink-0">
             <button type="button" data-action="focus" data-id="${wp.id}"
-              class="w-6 h-6 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 shadow-sm"
-              style="background:${meta.color}" title="Centrar en mapa">${idx + 1}</button>
-            <div class="flex-1 min-w-0 leading-tight">
-              <button type="button" data-action="rename" data-id="${wp.id}" class="block max-w-full font-semibold text-xs text-slate-900 dark:text-white truncate text-left hover:underline decoration-amber-500 cursor-text" title="Clic para renombrar (${escapeHtml(wp.name)})">${escapeHtml(shortName)}</button>
-              <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                ${kmStr}${elevStr ? ` • ${elevStr}` : ''}${wp.note ? ` • ${escapeHtml(wp.note)}` : ''}
-              </div>
-            </div>
-            <div class="flex items-center gap-0.5 shrink-0 text-[11px]">
-              <button type="button" data-action="up" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="Subir">▲</button>
-              <button type="button" data-action="down" data-idx="${idx}" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === state.waypoints.length - 1 ? 'disabled' : ''} title="Bajar">▼</button>
-              ${idx < state.waypoints.length - 1 ? `<button type="button" data-action="mid" data-idx="${idx}" class="p-1 rounded hover:bg-sky-50 dark:hover:bg-sky-950/60 text-sky-700 dark:text-sky-400" title="Insertar desvío después">+</button>` : ''}
-              <button type="button" data-action="edit" data-id="${wp.id}" class="p-1 rounded hover:bg-amber-50 dark:hover:bg-amber-950/60 text-amber-700 dark:text-amber-400" title="Editar">✎</button>
-              <button type="button" data-action="del" data-id="${wp.id}" class="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400" title="Eliminar">✕</button>
+              class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
+              style="background:${meta.color}" title="${meta.label}: centrar en mapa">${idx + 1}</button>
+            <button type="button" data-action="rename" data-id="${wp.id}" class="flex-1 min-w-0 truncate text-left font-semibold text-xs sm:text-sm text-slate-900 dark:text-white" title="Clic para renombrar">${escapeHtml(cityOnly(wp.name))}</button>
+            <div class="flex items-center shrink-0 text-xs">
+              <button type="button" data-action="up" data-idx="${idx}" class="p-1.5 rounded leading-none text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="Subir">▲</button>
+              <button type="button" data-action="down" data-idx="${idx}" class="p-1.5 rounded leading-none text-slate-500 dark:text-slate-300 disabled:opacity-30" ${last ? 'disabled' : ''} title="Bajar">▼</button>
+              <button type="button" data-action="mid" data-idx="${idx}" class="p-1.5 rounded leading-none text-sky-700 dark:text-sky-400" ${last ? 'disabled style="visibility:hidden"' : ''} title="Insertar desvío después">+</button>
+              <button type="button" data-action="edit" data-id="${wp.id}" class="p-1.5 rounded leading-none text-amber-700 dark:text-amber-400" title="Editar">✎</button>
+              <button type="button" data-action="del" data-id="${wp.id}" class="p-1.5 rounded leading-none text-rose-600 dark:text-rose-400" title="Eliminar">✕</button>
             </div>
           </div>
         `;
       }).join('');
+      fillCityNames();
     }
 
     function fitRouteBounds() {
@@ -1520,6 +1495,16 @@
         out.push({ lat: c[0], lng: c[1] });
       }
       return out;
+    }
+
+    // Altitud interpolada del perfil a una distancia dada
+    function elevationAt(distKm) {
+      const p = state.elevProfile;
+      let lo = 0, hi = p.length - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (p[mid].distKm <= distKm) lo = mid; else hi = mid; }
+      const span = p[hi].distKm - p[lo].distKm;
+      const t = span > 0 ? Math.max(0, Math.min(1, (distKm - p[lo].distKm) / span)) : 0;
+      return p[lo].elevM + (p[hi].elevM - p[lo].elevM) * t;
     }
 
     function computeCumulativeDistances(coords) {
@@ -1562,15 +1547,6 @@
     const OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving/';
     const OSRM_TIMEOUT_MS = 6000;
 
-    function buildOsrmUrl(points, radii = [], snapping = 'any') {
-      const coordStr = points.map(w => `${w.lng},${w.lat}`).join(';');
-      let url = `${OSRM_BASE}${coordStr}?overview=full&geometries=geojson&steps=false&snapping=${encodeURIComponent(snapping)}`;
-      if (Array.isArray(radii) && radii.length === points.length && radii.some(r => r && r !== 'unlimited')) {
-        url += `&radiuses=${radii.map(r => (r === null || r === undefined || r === '') ? 'unlimited' : r).join(';')}`;
-      }
-      return url;
-    }
-
     async function fetchWithTimeout(url, timeoutMs = OSRM_TIMEOUT_MS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -1581,31 +1557,37 @@
       }
     }
 
-    async function routeSegment(a, b, opts = {}) {
-      const radii = [
-        opts.radiusA || 'unlimited',
-        opts.radiusB || 'unlimited'
-      ];
-      let url = buildOsrmUrl([a, b], radii, 'any');
+    const OSRM_MAX_PARALLEL = 2;   // el servidor público de OSRM es de uso limitado
+    const legCache = new Map();    // tramo -> promesa; lo que no cambia no se vuelve a pedir
+
+    async function requestSegment(a, b) {
+      const url = `${OSRM_BASE}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=false&snapping=any`;
       let resp = await fetchWithTimeout(url);
-      let data = resp.ok ? await resp.json() : null;
-
-      // If strict radius returned NoSegment (common in rural/mountain roads), retry once with unlimited
-      if ((!data || data.code === 'NoSegment') && (radii[0] !== 'unlimited' || radii[1] !== 'unlimited')) {
-        url = buildOsrmUrl([a, b], ['unlimited', 'unlimited'], 'any');
+      if (resp.status === 429 || resp.status >= 500) {
+        await new Promise(r => setTimeout(r, 1200));
         resp = await fetchWithTimeout(url);
-        data = resp.ok ? await resp.json() : null;
       }
-
-      if (!resp.ok || !data || data.code !== 'Ok' || !data.routes || !data.routes[0]) {
-        throw new Error((data && data.code) || ('HTTP ' + (resp ? resp.status : 'ERR')));
+      const data = resp.ok ? await resp.json() : null;
+      if (!data || data.code !== 'Ok' || !data.routes || !data.routes[0]) {
+        throw new Error((data && data.code) || ('HTTP ' + resp.status));
       }
       const r = data.routes[0];
-      const coords = r.geometry.coordinates.map(c => [c[1], c[0]]);
-      const distKm = (r.distance || 0) / 1000;
-      const snapDistA = data.waypoints?.[0]?.distance ?? 0;
-      const snapDistB = data.waypoints?.[1]?.distance ?? 0;
-      return { coords, distKm, snapDistA, snapDistB };
+      return {
+        coords: r.geometry.coordinates.map(c => [c[1], c[0]]),
+        distKm: (r.distance || 0) / 1000,
+        snapDistA: data.waypoints?.[0]?.distance ?? 0,
+        snapDistB: data.waypoints?.[1]?.distance ?? 0
+      };
+    }
+
+    function routeSegment(a, b) {
+      const key = `${a.lat},${a.lng};${b.lat},${b.lng}`;
+      if (!legCache.has(key)) {
+        const request = requestSegment(a, b);
+        legCache.set(key, request);
+        request.catch(() => legCache.delete(key));
+      }
+      return legCache.get(key);
     }
 
     function syncRouteFromLegs() {
@@ -1734,81 +1716,7 @@
       };
     }
 
-    async function patchRouteSegments(affectedIndices, opts = {}) {
-      if (state.waypoints.length < 2) {
-        await recalculateRoute(false);
-        return;
-      }
-      const myEpoch = ++routeEpoch;
-      const badge = document.getElementById('routeStatusBadge');
-      setBadge(badge, 'Actualizando tramo…', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
-
-      const numLegs = state.waypoints.length - 1;
-      while (state.legGeometries.length < numLegs) {
-        const idx = state.legGeometries.length;
-        const a = state.waypoints[idx], b = state.waypoints[idx + 1];
-        state.legGeometries.push([[a.lat, a.lng], [b.lat, b.lng]]);
-        state.legDistances.push(haversineKm(a.lat, a.lng, b.lat, b.lng));
-        state.legOk.push(false);
-      }
-      state.legGeometries.length = numLegs;
-      state.legDistances.length = numLegs;
-      state.legOk.length = numLegs;
-
-      const unique = [...new Set(affectedIndices)].filter(i => i >= 0 && i < numLegs);
-      let failedCount = 0;
-      let maxSnapDist = 0;
-
-      for (const legIdx of unique) {
-        const a = state.waypoints[legIdx];
-        const b = state.waypoints[legIdx + 1];
-        const prevGeom = state.legGeometries[legIdx];
-        const prevDist = state.legDistances[legIdx];
-        const prevOk = state.legOk[legIdx];
-        const segOpts = {};
-        if (opts.checkWpIndex === legIdx) segOpts.radiusA = 250;
-        if (opts.checkWpIndex === legIdx + 1) segOpts.radiusB = 250;
-        try {
-          const res = await routeSegment(a, b, segOpts);
-          if (myEpoch !== routeEpoch) return; // stale response discarded
-          state.legGeometries[legIdx] = res.coords;
-          state.legDistances[legIdx] = res.distKm;
-          state.legOk[legIdx] = true;
-          if (opts.checkWpIndex === legIdx) maxSnapDist = Math.max(maxSnapDist, res.snapDistA);
-          if (opts.checkWpIndex === legIdx + 1) maxSnapDist = Math.max(maxSnapDist, res.snapDistB);
-        } catch (err) {
-          if (myEpoch !== routeEpoch) return;
-          failedCount++;
-          if (prevGeom && prevGeom.length >= 2) {
-            state.legGeometries[legIdx] = prevGeom;
-            state.legDistances[legIdx] = prevDist;
-            state.legOk[legIdx] = prevOk;
-          } else {
-            state.legGeometries[legIdx] = [[a.lat, a.lng], [b.lat, b.lng]];
-            state.legDistances[legIdx] = haversineKm(a.lat, a.lng, b.lat, b.lng);
-            state.legOk[legIdx] = false;
-          }
-        }
-      }
-
-      if (myEpoch !== routeEpoch) return;
-      syncRouteFromLegs();
-      if (failedCount > 0) {
-        showToast('No se pudo rutear un tramo con OSRM; se conservó el trazado previo', 'warn');
-      } else if (typeof opts.checkWpIndex === 'number' && maxSnapDist > 180) {
-        showToast(`Aviso: el desvío se ajustó al camino más cercano (~${Math.round(maxSnapDist)} m)`, 'warn');
-      }
-
-      await refreshElevationProfile(myEpoch);
-      if (myEpoch !== routeEpoch) return;
-      saveState();
-      updateKPIs();
-      renderWaypointsList();
-      renderMarkers();
-      renderElevChart();
-    }
-
-    async function recalculateRoute(fitAfter = false) {
+    async function recalculateRoute(fitAfter = false, opts = {}) {
       const myEpoch = ++routeEpoch;
       const badge = document.getElementById('routeStatusBadge');
       const elevBadge = document.getElementById('elevSourceBadge');
@@ -1832,27 +1740,43 @@
       const newDists = new Array(numLegs);
       const newOks = new Array(numLegs);
 
-      await Promise.all(Array.from({ length: numLegs }, async (_, i) => {
-        const a = state.waypoints[i];
-        const b = state.waypoints[i + 1];
-        try {
-          const res = await routeSegment(a, b);
-          newGeoms[i] = res.coords;
-          newDists[i] = res.distKm;
-          newOks[i] = true;
-        } catch (err) {
-          newGeoms[i] = [[a.lat, a.lng], [b.lat, b.lng]];
-          newDists[i] = haversineKm(a.lat, a.lng, b.lat, b.lng);
-          newOks[i] = false;
+      const snaps = new Array(numLegs);
+      const points = state.waypoints.slice();
+      let next = 0;
+      const worker = async () => {
+        while (next < numLegs && myEpoch === routeEpoch) {
+          const i = next++;
+          const a = points[i], b = points[i + 1];
+          try {
+            const res = await routeSegment(a, b);
+            newGeoms[i] = res.coords;
+            newDists[i] = res.distKm;
+            newOks[i] = true;
+            snaps[i] = res;
+          } catch (err) {
+            newGeoms[i] = [[a.lat, a.lng], [b.lat, b.lng]];
+            newDists[i] = haversineKm(a.lat, a.lng, b.lat, b.lng);
+            newOks[i] = false;
+          }
         }
-      }));
+      };
+      await Promise.all(Array.from({ length: Math.min(OSRM_MAX_PARALLEL, numLegs) }, worker));
 
       if (myEpoch !== routeEpoch) return;
       state.legGeometries = newGeoms;
       state.legDistances = newDists;
       state.legOk = newOks;
       syncRouteFromLegs();
+      updateKPIs();
+      renderWaypointsList();
       if (fitAfter) fitRouteBounds();
+      const w = opts.checkWpIndex;
+      const snapDist = typeof w === 'number' ? Math.max(snaps[w - 1]?.snapDistB || 0, snaps[w]?.snapDistA || 0) : 0;
+      if (newOks.includes(false)) {
+        showToast('OSRM no respondió en algún tramo: se muestra en línea directa', 'warn');
+      } else if (snapDist > 180) {
+        showToast(`Aviso: el desvío se ajustó al camino más cercano (~${Math.round(snapDist)} m)`, 'warn');
+      }
 
       await refreshElevationProfile(myEpoch);
       if (myEpoch !== routeEpoch) return;
@@ -2094,7 +2018,7 @@
           name: arr[0] || `Punto ${idx + 1}`,
           lat: Number(arr[1]),
           lng: Number(arr[2]),
-          type: arr[3] || 'paso',
+          type: Object.hasOwn(WP_TYPES, arr[3]) ? arr[3] : 'paso',
           elev: (arr[4] !== null && arr[4] !== undefined && isFinite(arr[4])) ? Number(arr[4]) : null,
           note: arr[5] || ''
         })).filter(wp => isFinite(wp.lat) && isFinite(wp.lng))
@@ -2152,18 +2076,47 @@
       copyTextToClipboard(shareUrl);
     }
 
+    // Antes de pisar el recorrido local con uno recibido por enlace, lo resguarda en "Rutas"
+    function backupLocalRoute(incoming) {
+      let prev = null;
+      try { prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) {}
+      if (!prev || !Array.isArray(prev.waypoints) || !prev.waypoints.length) return false;
+      const sig = r => (r.waypoints || []).map(w => `${Number(w.lat).toFixed(4)},${Number(w.lng).toFixed(4)}`).join(';');
+      const lib = loadSavedLibrary();
+      if (sig(prev) === sig(incoming) || lib.some(r => sig(r) === sig(prev))) return false;
+      lib.unshift({ ...prev, id: 'route_' + Date.now(), title: `${prev.title || 'Recorrido'} (respaldo)`, savedAt: new Date().toISOString() });
+      persistSavedLibrary(lib);
+      return true;
+    }
+
+    // Sin esto, cada recarga volvía a cargar el enlace y borraba los cambios
+    function clearRouteTokenFromUrl() {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('r');
+        url.searchParams.delete('ruta');
+        if (/^#(ruta|r)=/.test(url.hash)) url.hash = '';
+        history.replaceState(null, '', url.toString());
+      } catch (e) {}
+    }
+
     function loadRouteFromUrlHash() {
       try {
         const token = extractRouteTokenFromLocation();
         if (!token) return false;
         const loaded = decodeRouteFromToken(token);
         if (!loaded) return false;
+        if (backupLocalRoute(loaded)) {
+          renderSavedRoutesList();
+          showToast('Tu recorrido anterior quedó guardado en "Rutas"', 'info');
+        }
         state.title = loaded.title;
         state.notes = loaded.notes;
         state.activeLayer = loaded.activeLayer;
         state.moto = loaded.moto;
         state.waypoints = loaded.waypoints;
         saveState();
+        clearRouteTokenFromUrl();
         return true;
       } catch (e) {
         showToast('El enlace de ruta no es válido o está incompleto', 'warn');
@@ -2212,7 +2165,9 @@
         showToast('Agregá al menos 2 puntos para navegar en Google Maps', 'warn');
         return;
       }
-      const MAX_PTS = 10; // origin + up to 8 waypoints + destination (safe on mobile Google Maps app)
+      // Google documenta hasta 3 paradas intermedias en navegadores móviles
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const MAX_PTS = isMobile ? 5 : 10;
       const chunks = [];
       let start = 0;
       while (start < state.waypoints.length - 1) {
@@ -2229,8 +2184,8 @@
 
       const body = document.getElementById('gmapsModalBody');
       const intro = chunks.length === 1
-        ? `<p class="text-xs text-slate-600 dark:text-slate-300">Tu recorrido entra completo en un único enlace de Google Maps (hasta 10 puntos por tramo en celular).</p>`
-        : `<p class="text-xs text-slate-600 dark:text-slate-300">Google Maps limita cada ruta a ~10 puntos en el celular. Dividimos tus <strong>${state.waypoints.length} puntos</strong> en <strong>${chunks.length} tramos conectados</strong> para que no pierdas ningún desvío.</p>`;
+        ? `<p class="text-xs text-slate-600 dark:text-slate-300">Tu recorrido entra completo en un único enlace de Google Maps (hasta ${MAX_PTS} puntos por tramo).</p>`
+        : `<p class="text-xs text-slate-600 dark:text-slate-300">Para no perder paradas, cada enlace lleva hasta ${MAX_PTS} puntos. Dividimos tus <strong>${state.waypoints.length} puntos</strong> en <strong>${chunks.length} tramos conectados</strong> para que no pierdas ningún desvío.</p>`;
 
       const cards = chunks.map((c, i) => `
         <div class="border border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/70 flex flex-col gap-2">
@@ -2278,11 +2233,12 @@
           const lat = Number(pos.coords.latitude.toFixed(5));
           const lng = Number(pos.coords.longitude.toFixed(5));
           map.setView([lat, lng], 13);
+          if (gpsMarker) map.removeLayer(gpsMarker);
           if (state.waypoints.length === 0) {
             addWaypoint({ name: 'Mi ubicación', lat, lng, type: 'inicio', elev: null, note: 'Inicio GPS' });
             showToast('Ubicación agregada como Inicio', 'ok');
           } else {
-            L.circleMarker([lat, lng], {
+            gpsMarker = L.circleMarker([lat, lng], {
               radius: 8, fillColor: '#2563eb', color: '#fff', weight: 2.5, fillOpacity: 1
             }).addTo(map).bindPopup('Tu ubicación actual').openPopup();
             showToast('Mapa centrado en tu ubicación GPS', 'ok');
@@ -2305,9 +2261,15 @@
     <name>${escapeHtml(`${i + 1}. ${w.name}`)}</name>
     <desc>${escapeHtml((WP_TYPES[w.type]?.label || 'Paso') + (w.note ? ' - ' + w.note : ''))}</desc>
   </wpt>`).join('');
-      const trkPoints = state.elevProfile.length > 1
-        ? state.elevProfile.map(p => `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}"><ele>${Math.round(p.elevM)}</ele></trkpt>`).join('\n')
-        : state.routeCoords.map(c => `      <trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}"></trkpt>`).join('\n');
+      // Traza completa de la ruta; la altitud se interpola del perfil
+      const cum = computeCumulativeDistances(state.routeCoords);
+      const lastCum = cum[cum.length - 1];
+      const scale = lastCum > 0 ? state.totalDistanceKm / lastCum : 1;
+      const hasDem = state.elevSource === 'Open-Meteo DEM 90 m' && state.elevProfile.length > 1;
+      const trkPoints = state.routeCoords.map((c, i) => {
+        const ele = hasDem ? `<ele>${Math.round(elevationAt(cum[i] * scale))}</ele>` : '';
+        return `      <trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}">${ele}</trkpt>`;
+      }).join('\n');
       const gpx = `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="MotoRuta - ${AUTHOR_NAME}" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
@@ -2491,6 +2453,7 @@ ${trkPoints}
       const modal = document.getElementById('reportModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      document.body.classList.add('report-open');
       requestAnimationFrame(initReportMap);
     }
 
@@ -2498,11 +2461,12 @@ ${trkPoints}
       const inner = buildReportInnerHtml(true);
       const mapDataJson = JSON.stringify({
         tileUrls: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).urls,
+        maxNativeZoom: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).maxZoom,
         routeCoords: state.routeCoords,
         osrmOk: state.osrmOk,
         waypoints: state.waypoints.map((w, idx) => ({
           idx: idx + 1,
-          name: w.name,
+          name: escapeHtml(w.name),
           lat: w.lat,
           lng: w.lng,
           color: (WP_TYPES[w.type] || WP_TYPES.paso).color
@@ -2529,7 +2493,7 @@ ${trkPoints}
       var d = ${mapDataJson};
       var m = L.map('reportMap');
       d.tileUrls.forEach(function(u, i){
-        L.tileLayer(u, { maxZoom: 18, opacity: i === 0 ? 1 : 0.95, attribution: i === 0 ? 'Tiles © Esri / ArcGIS' : '' }).addTo(m);
+        L.tileLayer(u, { maxZoom: 19, maxNativeZoom: d.maxNativeZoom, opacity: i === 0 ? 1 : 0.95, attribution: i === 0 ? 'Tiles © Esri / ArcGIS' : '' }).addTo(m);
       });
       if (d.routeCoords && d.routeCoords.length > 1) {
         var line = L.polyline(d.routeCoords, { color: '#ea580c', weight: 5, opacity: 0.95, dashArray: d.osrmOk ? null : '8 6' }).addTo(m);
@@ -2604,11 +2568,20 @@ ${trkPoints}
         updateKPIs();
       });
 
+      document.getElementById('avgSpeedInput').addEventListener('change', (e) => {
+        state.moto.avgSpeedKmh = Math.min(180, state.moto.avgSpeedKmh);
+        e.target.value = state.moto.avgSpeedKmh;
+        saveState();
+        updateKPIs();
+      });
+
       // Live city search (Open-Meteo Geocoding API)
       const searchInput = document.getElementById('citySearchInput');
       const searchResults = document.getElementById('citySearchResults');
 
+      let searchSeq = 0;
       async function runCitySearch() {
+        const seq = ++searchSeq;
         const q = searchInput.value.trim();
         if (q.length < 2) {
           searchResults.classList.add('hidden');
@@ -2622,9 +2595,10 @@ ${trkPoints}
           const resp = await fetch(url);
           if (!resp.ok) throw new Error('HTTP ' + resp.status);
           const data = await resp.json();
+          if (seq !== searchSeq) return;
           const items = Array.isArray(data.results) ? data.results : [];
           if (items.length === 0) {
-            searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Sin resultados. Probá otro nombre o usá coordenadas.</div>';
+            searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Sin resultados. Probá otro nombre o hacé clic en el mapa.</div>';
             return;
           }
           searchResults.innerHTML = items.map((r, i) => {
@@ -2638,9 +2612,10 @@ ${trkPoints}
           searchResults.querySelectorAll('button[data-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
               const r = items[Number(btn.dataset.idx)];
-              const cityName = String(r.name || '').split(',')[0].trim();
+              const fullName = r.admin1 ? `${r.name}, ${r.admin1}` : r.name;
               addWaypoint({
-                name: cityName,
+                name: fullName,
+                autoCity: true,
                 lat: Number(r.latitude.toFixed(5)),
                 lng: Number(r.longitude.toFixed(5)),
                 type: state.waypoints.length === 0 ? 'inicio' : 'paso',
@@ -2651,11 +2626,12 @@ ${trkPoints}
               searchInput.value = '';
               searchResults.classList.add('hidden');
               searchResults.innerHTML = '';
-              showToast(`${cityName} agregado al recorrido`, 'ok');
+              showToast(`${fullName} agregado al recorrido`, 'ok');
             });
           });
         } catch (err) {
-          searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-rose-600 dark:text-rose-400">No se pudo conectar al buscador. Hacé clic en el mapa.</div>';
+          if (seq !== searchSeq) return;
+          searchResults.innerHTML = '<div class="px-3 py-2 text-xs text-rose-600 dark:text-rose-400">No se pudo conectar al buscador. Usá el clic en el mapa.</div>';
         }
       }
 
@@ -2681,6 +2657,9 @@ ${trkPoints}
       document.getElementById('btnReverseRoute').addEventListener('click', () => {
         if (state.waypoints.length < 2) return;
         state.waypoints.reverse();
+        const first = state.waypoints[0], last = state.waypoints[state.waypoints.length - 1];
+        if (first.type === 'destino') first.type = 'inicio';
+        if (last.type === 'inicio') last.type = 'destino';
         saveState();
         renderMarkers();
         renderWaypointsList();
@@ -2690,7 +2669,8 @@ ${trkPoints}
 
       document.getElementById('btnFitBounds').addEventListener('click', fitRouteBounds);
 
-      document.getElementById('btnClearRoute').addEventListener('click', () => {
+      document.getElementById('btnClearRoute').addEventListener('click', (e) => {
+        if (state.waypoints.length && !confirmTap(e.currentTarget)) return;
         state.waypoints = [];
         state.routeCoords = [];
         state.totalDistanceKm = 0;
@@ -2731,10 +2711,14 @@ ${trkPoints}
         const newLat = Number(document.getElementById('editWpLat').value);
         const newLng = Number(document.getElementById('editWpLng').value);
         const coordsChanged = Math.abs(newLat - wp.lat) > 1e-6 || Math.abs(newLng - wp.lng) > 1e-6;
-        wp.name = document.getElementById('editWpName').value.trim() || wp.name;
+        const newName = document.getElementById('editWpName').value.trim();
+        if (newName && newName !== wp.name) { wp.name = newName; wp.autoCity = false; }
+        else if (coordsChanged && wp.autoCity) wp.name = `Punto ${state.waypoints.indexOf(wp) + 1}`;
         wp.type = document.getElementById('editWpType').value;
         const elevVal = document.getElementById('editWpElev').value;
-        wp.elev = elevVal !== '' ? Number(elevVal) : null;
+        // Si el punto se movió y no se tocó la altitud, se vuelve a consultar
+        const elevUntouched = elevVal !== '' && wp.elev !== null && Number(elevVal) === Math.round(wp.elev);
+        wp.elev = (elevVal === '' || (coordsChanged && elevUntouched)) ? null : Number(elevVal);
         wp.lat = newLat;
         wp.lng = newLng;
         wp.note = document.getElementById('editWpNote').value.trim();
@@ -2766,7 +2750,8 @@ ${trkPoints}
 
       // Saved Routes Library
       document.getElementById('btnSaveToLibrary').addEventListener('click', saveCurrentRouteToLibrary);
-      document.getElementById('btnNewRoute').addEventListener('click', () => {
+      document.getElementById('btnNewRoute').addEventListener('click', (e) => {
+        if (state.waypoints.length && !confirmTap(e.currentTarget)) return;
         state.title = 'Nuevo recorrido';
         state.notes = '';
         state.waypoints = [];
@@ -2816,6 +2801,7 @@ ${trkPoints}
           renderSavedRoutesList();
           showToast('Copia auxiliar creada', 'ok');
         } else if (action === 'del') {
+          if (!confirmTap(btn)) return;
           persistSavedLibrary(lib.filter(r => r.id !== id));
           renderSavedRoutesList();
           showToast('Ruta eliminada', 'info');
@@ -2849,11 +2835,11 @@ ${trkPoints}
             state.notes = parsed.notes || '';
             if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) switchLayer(parsed.activeLayer);
             state.waypoints = parsed.waypoints.map((w, i) => ({
-              id: w.id || ('wp_' + i + '_' + Date.now()),
+              id: 'wp_i_' + i + '_' + Date.now(),
               name: w.name || `Punto ${i + 1}`,
               lat: Number(w.lat),
               lng: Number(w.lng),
-              type: w.type || 'paso',
+              type: Object.hasOwn(WP_TYPES, w.type) ? w.type : 'paso',
               elev: (w.elev !== null && w.elev !== undefined && isFinite(w.elev)) ? Number(w.elev) : null,
               note: w.note || ''
             })).filter(w => isFinite(w.lat) && isFinite(w.lng));
@@ -2883,6 +2869,7 @@ ${trkPoints}
       document.getElementById('btnCloseReport').addEventListener('click', () => {
         document.getElementById('reportModal').classList.add('hidden');
         document.getElementById('reportModal').classList.remove('flex');
+        document.body.classList.remove('report-open');
         if (reportMapInstance) {
           reportMapInstance.remove();
           reportMapInstance = null;
@@ -2893,6 +2880,17 @@ ${trkPoints}
         setTimeout(() => window.print(), 100);
       });
       document.getElementById('btnDownloadReportHtml').addEventListener('click', downloadStandaloneReportHtml);
+    }
+
+    // Primer toque pide confirmación, el segundo ejecuta
+    function confirmTap(btn) {
+      const restore = () => { delete btn.dataset.armed; btn.innerHTML = btn.dataset.label; };
+      if (btn.dataset.armed) { restore(); return true; }
+      btn.dataset.armed = '1';
+      btn.dataset.label = btn.innerHTML;
+      btn.textContent = '¿Seguro?';
+      setTimeout(() => { if (btn.dataset.armed) restore(); }, 3000);
+      return false;
     }
 
     function syncInputsFromState() {
@@ -2952,6 +2950,7 @@ ${trkPoints}
       bindEvents();
       renderMarkers();
       renderWaypointsList();
+      renderSavedRoutesList();
       if (loadedFromLink) {
         showToast(`Recorrido cargado desde enlace (${state.waypoints.length} pts)`, 'ok');
       }
