@@ -1091,7 +1091,7 @@
       osrmOk: false,
       elevProfile: [],
       elevSource: 'Estimado local',
-      elevStats: { min: 0, max: 0, gain: 0, loss: 0 },
+      elevStats: { min: null, max: null, gain: 0, loss: 0, validCount: 0, totalCount: 0 },
       legDistancesKm: [],
       stopIntervalKm: 400,
       showStops: true,
@@ -1493,6 +1493,21 @@
       return n;
     }
 
+    function normalizeEndpointTypes() {
+      const n = state.waypoints.length;
+      if (n === 0) return;
+      state.waypoints.forEach((wp, i) => {
+        if (i === 0) {
+          wp.type = 'inicio';
+          wp.nights = 0;
+        } else if (i === n - 1) {
+          if (wp.type === 'inicio') wp.type = 'destino';
+        } else {
+          if (wp.type === 'inicio' || wp.type === 'destino') wp.type = 'paso';
+        }
+      });
+    }
+
     function addWaypoint(wp, opts = {}) {
       const lat = Number(wp.lat);
       const lng = Number(wp.lng);
@@ -1511,6 +1526,7 @@
       const prevLen = state.waypoints.length;
       const insertAt = opts.forceEnd ? prevLen : findBestInsertIndex(lat, lng);
       state.waypoints.splice(insertAt, 0, newWp);
+      normalizeEndpointTypes();
       saveState();
       renderMarkers();
       renderWaypointsList();
@@ -1525,6 +1541,7 @@
 
     function removeWaypoint(id) {
       state.waypoints = state.waypoints.filter(w => w.id !== id);
+      normalizeEndpointTypes();
       saveState();
       renderMarkers();
       renderWaypointsList();
@@ -1538,6 +1555,7 @@
       const [item] = arr.splice(fromIdx, 1);
       arr.splice(toIdx, 0, item);
       state.waypoints = arr;
+      normalizeEndpointTypes();
       saveState();
       renderMarkers();
       renderWaypointsList();
@@ -1936,7 +1954,8 @@
       const elevBadge = document.getElementById('elevSourceBadge');
       if (state.routeCoords.length < 2) {
         state.elevProfile = [];
-        state.elevStats = { min: 0, max: 0, gain: 0, loss: 0 };
+        state.elevStats = { min: null, max: null, gain: 0, loss: 0, validCount: 0, totalCount: 0 };
+        state.elevSource = 'Altitud no disponible';
         setBadge(elevBadge, 'Sin perfil', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400');
         return;
       }
@@ -1953,56 +1972,87 @@
           let accKm = 0;
           state.elevProfile = samples.map((pt, i) => {
             if (i > 0) accKm += haversineKm(samples[i - 1].lat, samples[i - 1].lng, pt.lat, pt.lng);
-            return { distKm: accKm, elevM: Number(elevJson.elevation[i]), lat: pt.lat, lng: pt.lng };
+            const raw = elevJson.elevation[i];
+            const val = (raw !== null && raw !== undefined && isFinite(raw)) ? Number(raw) : null;
+            return { distKm: accKm, elevM: val, quality: val !== null ? 'known' : 'missing', lat: pt.lat, lng: pt.lng };
           });
           const lastD = state.elevProfile[state.elevProfile.length - 1].distKm || 1;
           const scale = state.totalDistanceKm > 0 ? state.totalDistanceKm / lastD : 1;
           state.elevProfile.forEach(p => { p.distKm = p.distKm * scale; });
 
-          state.waypoints.forEach(wp => {
-            if (wp.elev === null || !isFinite(wp.elev)) {
-              let best = state.elevProfile[0], bd = Infinity;
-              state.elevProfile.forEach(p => {
-                const d = haversineKm(wp.lat, wp.lng, p.lat, p.lng);
-                if (d < bd) { bd = d; best = p; }
-              });
-              wp.elev = Math.round(best.elevM);
-            }
-          });
-          state.elevSource = 'Open-Meteo DEM 90 m';
-          setBadge(elevBadge, 'Open-Meteo DEM 90 m', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800');
-          elevLoaded = true;
+          const validSamples = state.elevProfile.filter(p => p.elevM !== null && isFinite(p.elevM));
+          if (validSamples.length > 0) {
+            state.waypoints.forEach(wp => {
+              if (wp.elev === null || !isFinite(wp.elev)) {
+                let best = validSamples[0], bd = Infinity;
+                validSamples.forEach(p => {
+                  const d = haversineKm(wp.lat, wp.lng, p.lat, p.lng);
+                  if (d < bd) { bd = d; best = p; }
+                });
+                if (best && best.elevM !== null) wp.elev = Math.round(best.elevM);
+              }
+            });
+            const allValid = validSamples.length === state.elevProfile.length;
+            state.elevSource = allValid ? 'Open-Meteo DEM 90 m' : 'Open-Meteo DEM parcial (faltan muestras)';
+            setBadge(
+              elevBadge,
+              allValid ? 'Conocida • DEM 90 m' : 'DEM parcial (con huecos)',
+              allValid
+                ? 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                : 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+            );
+            elevLoaded = true;
+          }
         }
       } catch (err) {
         elevLoaded = false;
       }
 
       if (!elevLoaded) {
-        state.elevProfile = state.waypoints.map((w, i) => ({
-          distKm: state.legDistancesKm[i] || 0,
-          elevM: isFinite(w.elev) && w.elev !== null ? Number(w.elev) : 0,
-          lat: w.lat,
-          lng: w.lng
-        }));
-        state.elevSource = 'Altitud de puntos de paso (sin API)';
-        setBadge(elevBadge, 'Altitud local (fallback)', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800');
+        state.elevProfile = state.waypoints.map((w, i) => {
+          const val = (w.elev !== null && w.elev !== undefined && isFinite(w.elev)) ? Number(w.elev) : null;
+          return {
+            distKm: state.legDistancesKm[i] || 0,
+            elevM: val,
+            quality: val !== null ? 'estimated' : 'missing',
+            lat: w.lat,
+            lng: w.lng
+          };
+        });
+        const knownWp = state.elevProfile.filter(p => p.elevM !== null).length;
+        if (knownWp === 0) {
+          state.elevSource = 'Altitud no disponible (sin conexión)';
+          setBadge(elevBadge, 'Altitud no disponible', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800');
+        } else if (knownWp < state.elevProfile.length) {
+          state.elevSource = `Estimada parcial (${knownWp}/${state.elevProfile.length} puntos con dato)`;
+          setBadge(elevBadge, `Estimada parcial (${knownWp}/${state.elevProfile.length})`, 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800');
+        } else {
+          state.elevSource = 'Estimada por puntos de paso (sin API)';
+          setBadge(elevBadge, 'Estimada (puntos)', 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800');
+        }
       }
 
-      let minE = Infinity, maxE = -Infinity, gain = 0, loss = 0;
-      state.elevProfile.forEach((pt, i) => {
+      let minE = Infinity, maxE = -Infinity, gain = 0, loss = 0, validCount = 0;
+      let prevValid = null;
+      state.elevProfile.forEach((pt) => {
+        if (pt.elevM === null || !isFinite(pt.elevM)) return;
+        validCount++;
         if (pt.elevM < minE) minE = pt.elevM;
         if (pt.elevM > maxE) maxE = pt.elevM;
-        if (i > 0) {
-          const diff = pt.elevM - state.elevProfile[i - 1].elevM;
+        if (prevValid !== null) {
+          const diff = pt.elevM - prevValid;
           if (diff > 2) gain += diff;
           else if (diff < -2) loss += Math.abs(diff);
         }
+        prevValid = pt.elevM;
       });
       state.elevStats = {
-        min: isFinite(minE) ? Math.round(minE) : 0,
-        max: isFinite(maxE) ? Math.round(maxE) : 0,
-        gain: Math.round(gain),
-        loss: Math.round(loss)
+        min: isFinite(minE) ? Math.round(minE) : null,
+        max: isFinite(maxE) ? Math.round(maxE) : null,
+        gain: validCount > 1 ? Math.round(gain) : 0,
+        loss: validCount > 1 ? Math.round(loss) : 0,
+        validCount,
+        totalCount: state.elevProfile.length
       };
     }
 
@@ -2084,7 +2134,7 @@
 
       document.getElementById('kpiDistance').textContent = `${dist.toFixed(dist >= 100 ? 0 : 1)} km`;
       document.getElementById('kpiDuration').textContent = formatDuration(hours);
-      document.getElementById('kpiElevMax').textContent = state.elevProfile.length > 0
+      document.getElementById('kpiElevMax').textContent = (state.elevStats.max !== null && isFinite(state.elevStats.max))
         ? `${Math.round(state.elevStats.max)} m`
         : '—';
       const daysValEl = document.getElementById('kpiDaysValue');
@@ -2122,13 +2172,14 @@
           labels: state.elevProfile.map(p => `${p.distKm.toFixed(0)} km`),
           datasets: [{
             label: 'Altitud (m s.n.m.)',
-            data: state.elevProfile.map(p => Math.round(p.elevM)),
+            data: state.elevProfile.map(p => (p.elevM !== null && isFinite(p.elevM)) ? Math.round(p.elevM) : null),
+            spanGaps: false,
             borderColor: '#ea580c',
             backgroundColor: dark ? 'rgba(249, 115, 22, 0.22)' : 'rgba(234, 88, 12, 0.16)',
             borderWidth: 2,
             fill: true,
             tension: 0.25,
-            pointRadius: state.elevProfile.length <= 15 ? 3 : 0,
+            pointRadius: state.elevProfile.length <= 15 ? 4 : 0,
             pointHoverRadius: 5,
             pointHoverBackgroundColor: dark ? '#f8fafc' : '#0f172a'
           }]
@@ -2145,7 +2196,7 @@
                   const pt = state.elevProfile[items[0].dataIndex];
                   return pt ? `Km ${pt.distKm.toFixed(1)}` : '';
                 },
-                label: (item) => `${item.parsed.y} m s.n.m.`
+                label: (item) => (item.parsed.y !== null && isFinite(item.parsed.y)) ? `${item.parsed.y} m s.n.m.` : 'Altitud no disponible'
               }
             }
           },
@@ -2155,7 +2206,7 @@
               const pt = state.elevProfile[elements[0].index];
               if (pt) {
                 hoverMarker.setLatLng([pt.lat, pt.lng]).addTo(map);
-                info.textContent = `Km ${pt.distKm.toFixed(1)} • ${Math.round(pt.elevM)} m s.n.m.`;
+                info.textContent = (pt.elevM !== null && isFinite(pt.elevM)) ? `Km ${pt.distKm.toFixed(1)} • ${Math.round(pt.elevM)} m s.n.m.` : `Km ${pt.distKm.toFixed(1)} • Altitud no disponible`;
               }
             } else {
               if (map.hasLayer(hoverMarker)) map.removeLayer(hoverMarker);
@@ -2219,6 +2270,7 @@
         notes: state.notes || '',
         moto: { ...state.moto },
         activeLayer: state.activeLayer,
+        tripStartDate: state.tripStartDate || '',
         distanceKm: state.totalDistanceKm || 0,
         waypoints: state.waypoints.map(w => ({ ...w })),
         savedAt: new Date().toISOString()
@@ -2691,7 +2743,7 @@ ${trkPoints}
             </div>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
               <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Altura máxima</div>
-              <div style="font-size:18px;font-weight:800;">${Math.round(state.elevStats.max)} m</div>
+              <div style="font-size:18px;font-weight:800;">${(state.elevStats.max !== null && isFinite(state.elevStats.max)) ? `${Math.round(state.elevStats.max)} m` : '—'}</div>
             </div>
           </div>
 
@@ -2986,9 +3038,7 @@ ${trkPoints}
       document.getElementById('btnReverseRoute').addEventListener('click', () => {
         if (state.waypoints.length < 2) return;
         state.waypoints.reverse();
-        const first = state.waypoints[0], last = state.waypoints[state.waypoints.length - 1];
-        if (first.type === 'destino') first.type = 'inicio';
-        if (last.type === 'inicio') last.type = 'destino';
+        normalizeEndpointTypes();
         saveState();
         renderMarkers();
         renderWaypointsList();
@@ -3096,11 +3146,13 @@ ${trkPoints}
         if (state.waypoints.length && !confirmTap(e.currentTarget)) return;
         state.title = 'Nuevo recorrido';
         state.notes = '';
+        state.tripStartDate = '';
         state.waypoints = [];
         state.routeCoords = [];
         state.totalDistanceKm = 0;
         state.legDistancesKm = [];
         state.elevProfile = [];
+        state.elevStats = { min: null, max: null, gain: 0, loss: 0, validCount: 0, totalCount: 0 };
         syncInputsFromState();
         saveState();
         renderMarkers();
@@ -3119,6 +3171,7 @@ ${trkPoints}
         if (action === 'load') {
           state.title = found.title;
           state.notes = found.notes || '';
+          state.tripStartDate = typeof found.tripStartDate === 'string' ? found.tripStartDate : '';
           state.waypoints = (found.waypoints || []).map(w => ({ ...w }));
           if (found.moto) state.moto = { ...found.moto };
           if (found.activeLayer && TILE_LAYERS[found.activeLayer]) switchLayer(found.activeLayer);
@@ -3176,7 +3229,7 @@ ${trkPoints}
             if (!parsed || !Array.isArray(parsed.waypoints)) throw new Error('inválido');
             state.title = parsed.title || 'Ruta importada';
             state.notes = parsed.notes || '';
-            if (typeof parsed.tripStartDate === 'string') state.tripStartDate = parsed.tripStartDate;
+            state.tripStartDate = typeof parsed.tripStartDate === 'string' ? parsed.tripStartDate : '';
             if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) switchLayer(parsed.activeLayer);
             state.waypoints = parsed.waypoints.map((w, i) => ({
               id: 'wp_i_' + i + '_' + Date.now(),
