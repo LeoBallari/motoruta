@@ -394,6 +394,22 @@
       #reportPrintable * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .no-print { display: none !important; }
     }
+
+    /* --- Servicios & Paradas por Km (inline, no CDN) --- */
+    .tools-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:7px 12px; border-top:1px solid #e2e8f0; background:#f8fafc; font-size:11px; }
+    html.dark .tools-toolbar { border-top-color:#1e293b; background:rgba(30,41,59,0.55); }
+    .tool-chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:9999px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:600; font-size:11px; cursor:pointer; transition:all 140ms; white-space:nowrap; }
+    .tool-chip:hover { border-color:#f59e0b; }
+    html.dark .tool-chip { border-color:#475569; background:#0f172a; color:#e2e8f0; }
+    .tool-chip.active-poi { background:#b91c1c; border-color:#b91c1c; color:#fff; }
+    .tool-chip.active-stops { background:#d97706; border-color:#d97706; color:#fff; }
+    .tool-chip:disabled { opacity:0.55; cursor:wait; }
+    .stops-control { display:inline-flex; align-items:center; gap:6px; flex:1; min-width:210px; }
+    .stops-slider { flex:1; min-width:85px; max-width:200px; accent-color:#f59e0b; cursor:pointer; }
+    .stops-value { font-weight:800; color:#b45309; min-width:52px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    html.dark .stops-value { color:#fbbf24; }
+    .poi-map-pin { display:flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:9999px; color:#fff; font-size:11px; border:2px solid #fff; box-shadow:0 2px 5px rgba(0,0,0,0.35); }
+    .stop-km-badge { background:#0f172a; color:#fbbf24; border:2px solid #f59e0b; border-radius:9999px; padding:2px 7px; font-size:10px; font-weight:800; white-space:nowrap; box-shadow:0 2px 7px rgba(0,0,0,0.38); cursor:pointer; transform:translate(-50%,-50%); }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -638,6 +654,15 @@
           </div>
         </div>
         <div id="map" class="w-full h-[400px] sm:h-[520px] lg:h-[580px] relative z-10 transition-all"></div>
+        <div class="tools-toolbar" aria-label="Servicios y paradas sugeridas">
+          <button id="btnTogglePois" type="button" class="tool-chip" title="Buscar estaciones de servicio, gomerías y talleres cerca de la ruta">⛽ Servicios</button>
+          <div class="stops-control">
+            <button id="btnToggleStops" type="button" class="tool-chip" title="Mostrar u ocultar marcas de km en el mapa">🚩 Paradas cada</button>
+            <input id="stopKmSlider" type="range" min="50" max="1000" step="25" value="400" class="stops-slider" aria-label="Kilómetros por jornada" />
+            <span id="stopKmLabel" class="stops-value">400 km</span>
+          </div>
+        </div>
+        <div id="toolsInfoBar" class="hidden" style="padding:6px 12px 7px;border-top:1px solid #e2e8f0;font-size:11px;"></div>
       </section>
 
       <!-- Elevation Profile Card (Compact & Collapsible) -->
@@ -899,12 +924,16 @@
       elevProfile: [],
       elevSource: 'Estimado local',
       elevStats: { min: 0, max: 0, gain: 0, loss: 0 },
-      legDistancesKm: []
+      legDistancesKm: [],
+      stopIntervalKm: 400,
+      showStops: true
     };
 
     let map, baseLayerGroup, routePolyline, routeHitPolyline, previewPolyline, previewMarker, hoverMarker;
     let markersLayer = null;
     let gpsMarker = null;
+    let poiLayer = null, poiOn = false, poiData = [];
+    let stopMarkersLayer = null;
     let elevChart = null;
     let reportMapInstance = null;
     let recalcTimer = null;
@@ -966,7 +995,9 @@
           notes: state.notes,
           waypoints: state.waypoints,
           moto: state.moto,
-          activeLayer: state.activeLayer
+          activeLayer: state.activeLayer,
+          stopIntervalKm: state.stopIntervalKm,
+          showStops: state.showStops
         }));
       } catch (e) {}
     }
@@ -981,6 +1012,8 @@
           state.notes = typeof parsed.notes === 'string' ? parsed.notes : state.notes;
           state.waypoints = parsed.waypoints.filter(w => isFinite(w.lat) && isFinite(w.lng));
           if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) state.activeLayer = parsed.activeLayer;
+          if (isFinite(parsed.stopIntervalKm) && parsed.stopIntervalKm >= 50) state.stopIntervalKm = Math.min(1000, Number(parsed.stopIntervalKm));
+          if (typeof parsed.showStops === 'boolean') state.showStops = parsed.showStops;
           if (parsed.moto) {
             state.moto.avgSpeedKmh = Math.max(20, Number(parsed.moto.avgSpeedKmh) || 85);
             state.moto.kmPerLiter = Math.max(5, Number(parsed.moto.kmPerLiter) || 22);
@@ -1105,6 +1138,8 @@
       updateLayerButtons(state.activeLayer);
 
       markersLayer = L.layerGroup().addTo(map);
+      poiLayer = L.layerGroup().addTo(map);
+      stopMarkersLayer = L.layerGroup().addTo(map);
       routePolyline = L.polyline([], {
         color: '#ea580c',
         weight: 5,
@@ -1797,6 +1832,7 @@
       document.getElementById('kpiElevMax').textContent = state.elevProfile.length > 0
         ? `${Math.round(state.elevStats.max)} m`
         : '—';
+      if (typeof renderKmStopMarkers === 'function') renderKmStopMarkers();
     }
 
     function renderElevChart() {
@@ -2897,6 +2933,12 @@ ${trkPoints}
       document.getElementById('routeTitleInput').value = state.title;
       document.getElementById('routeNotesInput').value = state.notes;
       document.getElementById('avgSpeedInput').value = state.moto.avgSpeedKmh;
+      const sl = document.getElementById('stopKmSlider');
+      const lb = document.getElementById('stopKmLabel');
+      const tb = document.getElementById('btnToggleStops');
+      if (sl) sl.value = state.stopIntervalKm || 400;
+      if (lb) lb.textContent = `${state.stopIntervalKm || 400} km`;
+      if (tb) tb.classList.toggle('active-stops', Boolean(state.showStops));
     }
 
     // --- PWA Service Worker & Install Prompt ---
@@ -2938,6 +2980,168 @@ ${trkPoints}
       }
     }
 
+
+    function setToolsInfoBar(html) {
+      const bar = document.getElementById('toolsInfoBar');
+      if (!bar) return;
+      if (!html) {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+        return;
+      }
+      bar.innerHTML = html;
+      bar.classList.remove('hidden');
+    }
+
+    // --- Paradas sugeridas cada X km sobre el recorrido real ---
+    function computeKmStopPoints(coords, totalKm, intervalKm) {
+      if (!Array.isArray(coords) || coords.length < 2) return [];
+      const step = Math.max(50, Number(intervalKm) || 400);
+      const cum = computeCumulativeDistances(coords);
+      const lastCum = cum[cum.length - 1];
+      if (!lastCum || lastCum <= 0) return [];
+      const effectiveTotal = totalKm > 0 ? totalKm : lastCum;
+      const scale = effectiveTotal / lastCum;
+      const stops = [];
+      for (let target = step; target < effectiveTotal - 5; target += step) {
+        const rawTarget = target / scale;
+        let idx = 0;
+        while (idx < cum.length - 2 && cum[idx + 1] < rawTarget) idx++;
+        const segLen = cum[idx + 1] - cum[idx];
+        const t = segLen > 0 ? Math.max(0, Math.min(1, (rawTarget - cum[idx]) / segLen)) : 0;
+        const lat = coords[idx][0] + (coords[idx + 1][0] - coords[idx][0]) * t;
+        const lng = coords[idx][1] + (coords[idx + 1][1] - coords[idx][1]) * t;
+        stops.push({ km: target, lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)) });
+      }
+      return stops;
+    }
+
+    function renderKmStopMarkers() {
+      const btn = document.getElementById('btnToggleStops');
+      if (btn) btn.classList.toggle('active-stops', Boolean(state.showStops));
+      if (!stopMarkersLayer) return;
+      stopMarkersLayer.clearLayers();
+      if (!state.showStops || state.routeCoords.length < 2) return;
+      const stops = computeKmStopPoints(state.routeCoords, state.totalDistanceKm, state.stopIntervalKm);
+      stops.forEach((s, i) => {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="stop-km-badge" title="Parada sugerida a los ${s.km} km">🚩 ${s.km} km</div>`,
+          iconSize: null
+        });
+        const label = `Parada ${s.km} km`;
+        L.marker([s.lat, s.lng], { icon, zIndexOffset: 500 })
+          .bindPopup(`
+            <div class="text-xs leading-snug">
+              <div class="font-bold text-slate-900">Parada sugerida #${i + 1} (${s.km} km)</div>
+              <div class="text-slate-500 mt-0.5">${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}</div>
+              <button type="button" onclick="addSuggestedStop(${s.km},${s.lat},${s.lng})"
+                class="mt-2 px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold text-[11px] hover:bg-amber-400">
+                + Agregar como parada
+              </button>
+            </div>
+          `)
+          .addTo(stopMarkersLayer);
+      });
+    }
+
+    function addSuggestedStop(km, lat, lng) {
+      addWaypoint({
+        name: `Parada ${km} km`,
+        lat: Number(lat),
+        lng: Number(lng),
+        type: 'cafe',
+        elev: null,
+        note: `Punto de descanso sugerido (${km} km)`
+      });
+      if (map) map.closePopup();
+      showToast(`Parada de ${km} km agregada al recorrido`, 'ok');
+    }
+
+    // --- Servicios a pedido sobre la ruta (Combustible / Gomerías / Talleres via Overpass) ---
+    async function fetchAndRenderPois() {
+      const btn = document.getElementById('btnTogglePois');
+      if (btn) btn.classList.toggle('active-poi', poiOn);
+      if (!poiLayer) return;
+      poiLayer.clearLayers();
+      if (!poiOn) { setToolsInfoBar(''); return; }
+      if (state.routeCoords.length < 2) {
+        poiOn = false;
+        if (btn) btn.classList.remove('active-poi');
+        showToast('Agregá al menos 2 puntos para buscar servicios', 'warn');
+        return;
+      }
+      if (btn) btn.disabled = true;
+      setToolsInfoBar('Buscando estaciones de servicio, gomerías y talleres cerca de la ruta…');
+      try {
+        const samples = samplePoints(state.routeCoords, Math.min(10, Math.max(3, Math.ceil(state.totalDistanceKm / 40))));
+        const aroundStr = samples.map(p => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join(',');
+        const query = `[out:json][timeout:12];(node["amenity"="fuel"](around:2500,${aroundStr});node["shop"="tyres"](around:3500,${aroundStr});node["shop"~"^(motorcycle_repair|car_repair)$"](around:3500,${aroundStr}););out 45;`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 14000);
+        const resp = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(query),
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!resp.ok) throw new Error('Overpass HTTP ' + resp.status);
+        const data = await resp.json();
+        const nodes = (Array.isArray(data.elements) ? data.elements : []).slice(0, 40);
+        poiData = nodes;
+        let fuelC = 0, tyreC = 0, repC = 0;
+        nodes.forEach(n => {
+          const tags = n.tags || {};
+          let emoji = '⛽', color = '#dc2626', kind = 'Estación de servicio', wpType = 'combustible';
+          if (tags.shop === 'tyres') { emoji = '🛞'; color = '#2563eb'; kind = 'Gomería'; wpType = 'paso'; tyreC++; }
+          else if (tags.shop === 'motorcycle_repair' || tags.shop === 'car_repair') { emoji = '🔧'; color = '#475569'; kind = 'Taller mecánico'; wpType = 'paso'; repC++; }
+          else { fuelC++; }
+          const name = tags.name || tags.brand || kind;
+          const ic = L.divIcon({
+            className: '',
+            html: `<div class="poi-map-pin" style="background:${color}" title="${escapeHtml(name)}">${emoji}</div>`,
+            iconSize: [22, 22], iconAnchor: [11, 11]
+          });
+          L.marker([n.lat, n.lon], { icon: ic })
+            .bindPopup(`<strong>${escapeHtml(name)}</strong><br/>${kind}<br/><button type="button" onclick="addWaypoint({name:'${escapeHtml(name).replace(/'/g, '')}',lat:${n.lat.toFixed(5)},lng:${n.lon.toFixed(5)},type:'${wpType}'})" class="mt-2 px-2 py-1 rounded bg-amber-500 text-slate-950 font-semibold text-[11px]">Agregar a la ruta</button>`)
+            .addTo(poiLayer);
+        });
+        setToolsInfoBar(`<strong>Servicios encontrados (${nodes.length}):</strong> ⛽ ${fuelC} combustible • 🛞 ${tyreC} gomerías • 🔧 ${repC} talleres (tocá uno en el mapa para agregarlo).`);
+      } catch (e) {
+        poiOn = false;
+        if (btn) btn.classList.remove('active-poi');
+        setToolsInfoBar('');
+        showToast('No se pudo consultar servicios en OpenStreetMap', 'warn');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function bindToolsEvents() {
+      const bp = document.getElementById('btnTogglePois');
+      const bs = document.getElementById('btnToggleStops');
+      const sl = document.getElementById('stopKmSlider');
+      const lb = document.getElementById('stopKmLabel');
+
+      if (bp) bp.addEventListener('click', () => {
+        poiOn = !poiOn;
+        fetchAndRenderPois();
+      });
+      if (bs) bs.addEventListener('click', () => {
+        state.showStops = !state.showStops;
+        saveState();
+        renderKmStopMarkers();
+      });
+      if (sl) sl.addEventListener('input', (e) => {
+        state.stopIntervalKm = Number(e.target.value) || 400;
+        if (lb) lb.textContent = `${state.stopIntervalKm} km`;
+        if (!state.showStops) state.showStops = true;
+        saveState();
+        renderKmStopMarkers();
+      });
+    }
+
     // --- Boot ---
     document.addEventListener('DOMContentLoaded', () => {
       initPwa();
@@ -2948,6 +3152,7 @@ ${trkPoints}
       initMap();
       syncInputsFromState();
       bindEvents();
+      bindToolsEvents();
       renderMarkers();
       renderWaypointsList();
       renderSavedRoutesList();
