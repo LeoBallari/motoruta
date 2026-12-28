@@ -415,6 +415,14 @@
     html.dark .night-pill { background:rgba(67,56,202,0.45); color:#c7d2fe; }
     .kpi-days-tag { font-size:11px; font-weight:700; color:#4f46e5; margin-left:6px; white-space:nowrap; }
     html.dark .kpi-days-tag { color:#a5b4fc; }
+
+    .wp-drag-handle { cursor:grab; touch-action:none; color:#94a3b8; font-size:13px; line-height:1; padding:4px 2px; user-select:none; -webkit-user-select:none; flex-shrink:0; }
+    .wp-drag-handle:hover { color:#f59e0b; }
+    .wp-drag-handle:active { cursor:grabbing; }
+    .wp-row-dragging { opacity:0.65; border-color:#f59e0b !important; box-shadow:0 6px 16px rgba(15,23,42,0.18); background:#fffbeb !important; }
+    html.dark .wp-row-dragging { background:rgba(120,53,15,0.35) !important; }
+    .wp-drop-above { border-top:2.5px solid #f59e0b !important; }
+    .wp-drop-below { border-bottom:2.5px solid #f59e0b !important; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -1382,17 +1390,94 @@
       scheduleRecalc();
     }
 
-    function moveWaypoint(index, delta) {
-      const target = index + delta;
-      if (target < 0 || target >= state.waypoints.length) return;
+    function reorderWaypoint(fromIdx, toIdx) {
+      const n = state.waypoints.length;
+      if (fromIdx < 0 || fromIdx >= n || toIdx < 0 || toIdx >= n || fromIdx === toIdx) return false;
       const arr = [...state.waypoints];
-      const [item] = arr.splice(index, 1);
-      arr.splice(target, 0, item);
+      const [item] = arr.splice(fromIdx, 1);
+      arr.splice(toIdx, 0, item);
       state.waypoints = arr;
       saveState();
       renderMarkers();
       renderWaypointsList();
       scheduleRecalc();
+      return true;
+    }
+
+    function moveWaypoint(index, delta) {
+      reorderWaypoint(index, index + delta);
+    }
+
+    function initWaypointDragReorder() {
+      const list = document.getElementById('waypointsList');
+      if (!list) return;
+      let dragState = null;
+
+      const clearIndicators = () => {
+        list.querySelectorAll('.wp-row').forEach(r => {
+          r.classList.remove('wp-row-dragging', 'wp-drop-above', 'wp-drop-below');
+        });
+      };
+
+      list.addEventListener('pointerdown', (ev) => {
+        const handle = ev.target.closest('.wp-drag-handle');
+        if (!handle || !ev.isPrimary || ev.button !== 0 || state.waypoints.length < 2) return;
+        const row = handle.closest('.wp-row');
+        if (!row) return;
+        ev.preventDefault();
+        const fromIdx = Number(row.dataset.wpIdx);
+        dragState = { fromIdx, toIdx: fromIdx, row };
+        row.classList.add('wp-row-dragging');
+        if (handle.setPointerCapture) {
+          try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+        }
+      });
+
+      const onMove = (ev) => {
+        if (!dragState) return;
+        ev.preventDefault();
+        const rows = Array.from(list.querySelectorAll('.wp-row'));
+        rows.forEach(r => r.classList.remove('wp-drop-above', 'wp-drop-below'));
+        let targetIdx = dragState.fromIdx;
+        let matched = null;
+        let insertAfter = false;
+        for (const r of rows) {
+          const rect = r.getBoundingClientRect();
+          const midY = rect.top + rect.height / 2;
+          if (ev.clientY <= midY) {
+            matched = r;
+            insertAfter = false;
+            targetIdx = Number(r.dataset.wpIdx);
+            break;
+          }
+          matched = r;
+          insertAfter = true;
+          targetIdx = Number(r.dataset.wpIdx);
+        }
+        if (matched) {
+          matched.classList.add(insertAfter ? 'wp-drop-below' : 'wp-drop-above');
+        }
+        // Adjust index for splice removal semantics
+        let finalIdx = targetIdx;
+        if (insertAfter && targetIdx < dragState.fromIdx) finalIdx = targetIdx + 1;
+        else if (!insertAfter && targetIdx > dragState.fromIdx) finalIdx = targetIdx - 1;
+        dragState.toIdx = Math.max(0, Math.min(state.waypoints.length - 1, finalIdx));
+      };
+
+      const onEnd = () => {
+        if (!dragState) return;
+        const { fromIdx, toIdx } = dragState;
+        dragState = null;
+        clearIndicators();
+        if (fromIdx !== toIdx) {
+          reorderWaypoint(fromIdx, toIdx);
+          showToast('Orden de puntos actualizado', 'info');
+        }
+      };
+
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onEnd);
+      document.addEventListener('pointercancel', onEnd);
     }
 
     function openEditModal(id) {
@@ -1513,7 +1598,8 @@
         const meta = WP_TYPES[wp.type] || WP_TYPES.paso;
         const last = idx === state.waypoints.length - 1;
         return `
-          <div class="border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-center gap-2 shrink-0">
+          <div data-wp-idx="${idx}" class="wp-row border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 bg-white dark:bg-slate-800/70 hover:border-amber-400 transition flex items-center gap-1.5 shrink-0">
+            <span class="wp-drag-handle" title="Arrastrá para reordenar" aria-label="Arrastrar para reordenar">⋮⋮</span>
             <button type="button" data-action="focus" data-id="${wp.id}"
               class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
               style="background:${meta.color}" title="${meta.label}: centrar en mapa">${idx + 1}</button>
@@ -3339,6 +3425,7 @@ ${trkPoints}
       syncInputsFromState();
       bindEvents();
       bindToolsEvents();
+      initWaypointDragReorder();
       renderMarkers();
       renderWaypointsList();
       renderSavedRoutesList();
