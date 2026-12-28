@@ -410,6 +410,11 @@
     html.dark .stops-value { color:#fbbf24; }
     .poi-map-pin { display:flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:9999px; color:#fff; font-size:11px; border:2px solid #fff; box-shadow:0 2px 5px rgba(0,0,0,0.35); }
     .stop-km-badge { background:#0f172a; color:#fbbf24; border:2px solid #f59e0b; border-radius:9999px; padding:2px 7px; font-size:10px; font-weight:800; white-space:nowrap; box-shadow:0 2px 7px rgba(0,0,0,0.38); cursor:pointer; transform:translate(-50%,-50%); }
+
+    .night-pill { display:inline-flex; align-items:center; gap:2px; padding:1px 5px; border-radius:9999px; background:#e0e7ff; color:#3730a3; font-size:10px; font-weight:700; white-space:nowrap; shrink:0; flex-shrink:0; }
+    html.dark .night-pill { background:rgba(67,56,202,0.45); color:#c7d2fe; }
+    .kpi-days-tag { font-size:11px; font-weight:700; color:#4f46e5; margin-left:6px; white-space:nowrap; }
+    html.dark .kpi-days-tag { color:#a5b4fc; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -584,6 +589,11 @@
             <input id="avgSpeedInput" type="number" min="20" max="180" step="5"
               class="w-full text-sm font-semibold px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
           </div>
+          <div>
+            <label for="tripStartDateInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Fecha de salida (opcional, para fechas del informe)</label>
+            <input id="tripStartDateInput" type="date"
+              class="w-full text-sm font-semibold px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
 
           <div>
             <label for="routeNotesInput" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Notas del viaje / checklist</label>
@@ -607,7 +617,10 @@
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
             <i data-lucide="route" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i> Distancia
           </div>
-          <div id="kpiDistance" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">0 km</div>
+          <div class="flex items-baseline flex-wrap mt-0.5">
+            <span id="kpiDistance" class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">0 km</span>
+            <span id="kpiDays" class="kpi-days-tag hidden"></span>
+          </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 px-3 py-2 shadow-sm">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
@@ -718,10 +731,15 @@
               <option value="combustible">Combustible</option>
               <option value="cafe">Parada / Café</option>
               <option value="mirador">Mirador / Foto</option>
+              <option value="noche">Noche / Dormir</option>
               <option value="destino">Destino</option>
             </select>
           </div>
-          <div>
+          <div id="editWpNightsWrap" class="hidden">
+            <label for="editWpNights" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Noches en este lugar</label>
+            <input id="editWpNights" type="number" min="1" max="30" step="1" value="1" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+          </div>
+          <div id="editWpElevWrap">
             <label for="editWpElev" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Altitud (m s.n.m.)</label>
             <input id="editWpElev" type="number" step="any" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
           </div>
@@ -844,6 +862,7 @@
       combustible: { label: 'Combustible', color: '#ef4444' },
       cafe:        { label: 'Parada/Café', color: '#f59e0b' },
       mirador:     { label: 'Mirador',     color: '#8b5cf6' },
+      noche:       { label: 'Noche',       color: '#4f46e5' },
       destino:     { label: 'Destino',     color: '#0f172a' }
     };
 
@@ -926,7 +945,8 @@
       elevStats: { min: 0, max: 0, gain: 0, loss: 0 },
       legDistancesKm: [],
       stopIntervalKm: 400,
-      showStops: true
+      showStops: true,
+      tripStartDate: ''
     };
 
     let map, baseLayerGroup, routePolyline, routeHitPolyline, previewPolyline, previewMarker, hoverMarker;
@@ -997,7 +1017,8 @@
           moto: state.moto,
           activeLayer: state.activeLayer,
           stopIntervalKm: state.stopIntervalKm,
-          showStops: state.showStops
+          showStops: state.showStops,
+          tripStartDate: state.tripStartDate || ''
         }));
       } catch (e) {}
     }
@@ -1014,6 +1035,7 @@
           if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) state.activeLayer = parsed.activeLayer;
           if (isFinite(parsed.stopIntervalKm) && parsed.stopIntervalKm >= 50) state.stopIntervalKm = Math.min(1000, Number(parsed.stopIntervalKm));
           if (typeof parsed.showStops === 'boolean') state.showStops = parsed.showStops;
+          if (typeof parsed.tripStartDate === 'string') state.tripStartDate = parsed.tripStartDate;
           if (parsed.moto) {
             state.moto.avgSpeedKmh = Math.max(20, Number(parsed.moto.avgSpeedKmh) || 85);
             state.moto.kmPerLiter = Math.max(5, Number(parsed.moto.kmPerLiter) || 22);
@@ -1333,7 +1355,8 @@
         type: wp.type || (state.waypoints.length === 0 ? 'inicio' : 'paso'),
         elev: (wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev)) ? Number(wp.elev) : null,
         note: wp.note || '',
-        autoCity: Boolean(wp.autoCity)
+        autoCity: Boolean(wp.autoCity),
+        nights: (wp.type === 'noche') ? Math.max(1, Number(wp.nights) || 1) : 0
       };
 
       const prevLen = state.waypoints.length;
@@ -1382,6 +1405,9 @@
       document.getElementById('editWpLat').value = wp.lat;
       document.getElementById('editWpLng').value = wp.lng;
       document.getElementById('editWpNote').value = wp.note || '';
+      const nEl = document.getElementById('editWpNights');
+      if (nEl) nEl.value = Math.max(1, Number(wp.nights) || 1);
+      toggleEditNightsField();
       const modal = document.getElementById('editModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1492,6 +1518,7 @@
               class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0"
               style="background:${meta.color}" title="${meta.label}: centrar en mapa">${idx + 1}</button>
             <button type="button" data-action="rename" data-id="${wp.id}" class="flex-1 min-w-0 truncate text-left font-semibold text-xs sm:text-sm text-slate-900 dark:text-white" title="Clic para renombrar">${escapeHtml(cityOnly(wp.name))}</button>
+            ${wp.type === 'noche' ? `<span class="night-pill" title="${Math.max(1, Number(wp.nights) || 1)} noche(s)">🛏 ${Math.max(1, Number(wp.nights) || 1)}n</span>` : ''}
             <div class="flex items-center shrink-0 text-xs">
               <button type="button" data-action="up" data-idx="${idx}" class="p-1.5 rounded leading-none text-slate-500 dark:text-slate-300 disabled:opacity-30" ${idx === 0 ? 'disabled' : ''} title="Subir">▲</button>
               <button type="button" data-action="down" data-idx="${idx}" class="p-1.5 rounded leading-none text-slate-500 dark:text-slate-300 disabled:opacity-30" ${last ? 'disabled' : ''} title="Bajar">▼</button>
@@ -1832,6 +1859,16 @@
       document.getElementById('kpiElevMax').textContent = state.elevProfile.length > 0
         ? `${Math.round(state.elevStats.max)} m`
         : '—';
+      const daysEl = document.getElementById('kpiDays');
+      if (daysEl && typeof computeItinerary === 'function') {
+        const itin = computeItinerary();
+        if (itin.totalDays > 0 && state.waypoints.length >= 2) {
+          daysEl.textContent = `• ${itin.totalDays} ${itin.totalDays === 1 ? 'día' : 'días'}`;
+          daysEl.classList.remove('hidden');
+        } else {
+          daysEl.classList.add('hidden');
+        }
+      }
       if (typeof renderKmStopMarkers === 'function') renderKmStopMarkers();
     }
 
@@ -2010,6 +2047,7 @@
         t: dataObj.title || '',
         l: dataObj.activeLayer || 'topo',
         s: Number(dataObj.moto?.avgSpeedKmh) || 85,
+        d: dataObj.tripStartDate || undefined,
         w: (dataObj.waypoints || []).map(wp => {
           const item = [
             wp.name || '',
@@ -2019,8 +2057,10 @@
           ];
           const hasElev = wp.elev !== null && wp.elev !== undefined && isFinite(wp.elev);
           const hasNote = Boolean(wp.note);
-          if (hasElev || hasNote) item.push(hasElev ? Math.round(wp.elev) : null);
-          if (hasNote) item.push(wp.note);
+          const hasNights = wp.type === 'noche' && Number(wp.nights) > 0;
+          if (hasElev || hasNote || hasNights) item.push(hasElev ? Math.round(wp.elev) : null);
+          if (hasNote || hasNights) item.push(wp.note || '');
+          if (hasNights) item.push(Math.max(1, Math.round(Number(wp.nights))));
           return item;
         })
       };
@@ -2043,6 +2083,7 @@
       return {
         title: typeof parsed.t === 'string' ? parsed.t : 'Ruta compartida',
         notes: typeof parsed.n === 'string' ? parsed.n : '',
+        tripStartDate: typeof parsed.d === 'string' ? parsed.d : '',
         activeLayer: (parsed.l && TILE_LAYERS[parsed.l]) ? parsed.l : 'topo',
         moto: {
           avgSpeedKmh: Math.max(20, Number(parsed.s ?? parsed.m?.[0]) || 85),
@@ -2056,7 +2097,8 @@
           lng: Number(arr[2]),
           type: Object.hasOwn(WP_TYPES, arr[3]) ? arr[3] : 'paso',
           elev: (arr[4] !== null && arr[4] !== undefined && isFinite(arr[4])) ? Number(arr[4]) : null,
-          note: arr[5] || ''
+          note: arr[5] || '',
+          nights: (arr[3] === 'noche') ? Math.max(1, Number(arr[6]) || 1) : 0
         })).filter(wp => isFinite(wp.lat) && isFinite(wp.lng))
       };
     }
@@ -2148,6 +2190,7 @@
         }
         state.title = loaded.title;
         state.notes = loaded.notes;
+        if (loaded.tripStartDate !== undefined) state.tripStartDate = loaded.tripStartDate;
         state.activeLayer = loaded.activeLayer;
         state.moto = loaded.moto;
         state.waypoints = loaded.waypoints;
@@ -2399,6 +2442,10 @@ ${trkPoints}
               <div style="font-size:18px;font-weight:800;">${formatDuration(hours)}</div>
             </div>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Días de viaje</div>
+              <div style="font-size:18px;font-weight:800;color:#4f46e5;">${computeItinerary().totalDays || 1}</div>
+            </div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;">
               <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">Altura máxima</div>
               <div style="font-size:18px;font-weight:800;">${Math.round(state.elevStats.max)} m</div>
             </div>
@@ -2409,7 +2456,8 @@ ${trkPoints}
           <h2 style="font-size:14px;font-weight:800;margin:0 0 8px;">Perfil de altimetría</h2>
           ${buildElevSvg()}
 
-          <h2 style="font-size:14px;font-weight:800;margin:18px 0 8px;">Itinerario y puntos de paso (${state.waypoints.length})</h2>
+          ${buildItineraryReportHtml()}
+          <h2 style="font-size:14px;font-weight:800;margin:18px 0 8px;">Puntos de paso (${state.waypoints.length})</h2>
           <div style="overflow-x:auto;">
             <table style="width:100%;border-collapse:collapse;font-size:12px;">
               <thead>
@@ -2758,10 +2806,13 @@ ${trkPoints}
         wp.lat = newLat;
         wp.lng = newLng;
         wp.note = document.getElementById('editWpNote').value.trim();
+        const nVal = Math.max(1, Math.min(30, Math.round(Number(document.getElementById('editWpNights')?.value) || 1)));
+        wp.nights = wp.type === 'noche' ? nVal : 0;
         closeEditModal();
         saveState();
         renderMarkers();
         renderWaypointsList();
+        updateKPIs();
         if (coordsChanged) scheduleRecalc();
         showToast('Punto actualizado', 'ok');
       });
@@ -2853,6 +2904,7 @@ ${trkPoints}
           notes: state.notes,
           moto: state.moto,
           activeLayer: state.activeLayer,
+          tripStartDate: state.tripStartDate || '',
           waypoints: state.waypoints
         }, null, 2);
         downloadFile(`${safeSlug(state.title)}.json`, data, 'application/json');
@@ -2869,6 +2921,7 @@ ${trkPoints}
             if (!parsed || !Array.isArray(parsed.waypoints)) throw new Error('inválido');
             state.title = parsed.title || 'Ruta importada';
             state.notes = parsed.notes || '';
+            if (typeof parsed.tripStartDate === 'string') state.tripStartDate = parsed.tripStartDate;
             if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) switchLayer(parsed.activeLayer);
             state.waypoints = parsed.waypoints.map((w, i) => ({
               id: 'wp_i_' + i + '_' + Date.now(),
@@ -2877,7 +2930,8 @@ ${trkPoints}
               lng: Number(w.lng),
               type: Object.hasOwn(WP_TYPES, w.type) ? w.type : 'paso',
               elev: (w.elev !== null && w.elev !== undefined && isFinite(w.elev)) ? Number(w.elev) : null,
-              note: w.note || ''
+              note: w.note || '',
+              nights: (w.type === 'noche') ? Math.max(1, Number(w.nights) || 1) : 0
             })).filter(w => isFinite(w.lat) && isFinite(w.lng));
             if (parsed.moto) {
               state.moto = {
@@ -2939,6 +2993,8 @@ ${trkPoints}
       if (sl) sl.value = state.stopIntervalKm || 400;
       if (lb) lb.textContent = `${state.stopIntervalKm || 400} km`;
       if (tb) tb.classList.toggle('active-stops', Boolean(state.showStops));
+      const sd = document.getElementById('tripStartDateInput');
+      if (sd) sd.value = state.tripStartDate || '';
     }
 
     // --- PWA Service Worker & Install Prompt ---
@@ -3035,27 +3091,35 @@ ${trkPoints}
             <div class="text-xs leading-snug">
               <div class="font-bold text-slate-900">Parada sugerida #${i + 1} (${s.km} km)</div>
               <div class="text-slate-500 mt-0.5">${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}</div>
-              <button type="button" onclick="addSuggestedStop(${s.km},${s.lat},${s.lng})"
-                class="mt-2 px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-bold text-[11px] hover:bg-amber-400">
-                + Agregar como parada
-              </button>
+              <div style="display:flex;gap:5px;margin-top:7px;flex-wrap:wrap;">
+                <button type="button" onclick="addSuggestedStop(${s.km},${s.lat},${s.lng},'cafe')"
+                  class="px-2 py-1 rounded bg-amber-500 text-slate-950 font-bold text-[11px] hover:bg-amber-400">
+                  + Parada
+                </button>
+                <button type="button" onclick="addSuggestedStop(${s.km},${s.lat},${s.lng},'noche')"
+                  class="px-2 py-1 rounded text-white font-bold text-[11px]" style="background:#4f46e5;">
+                  + 🛏 Dormir (1n)
+                </button>
+              </div>
             </div>
           `)
           .addTo(stopMarkersLayer);
       });
     }
 
-    function addSuggestedStop(km, lat, lng) {
+    function addSuggestedStop(km, lat, lng, stopType = 'cafe') {
+      const isNight = stopType === 'noche';
       addWaypoint({
-        name: `Parada ${km} km`,
+        name: isNight ? `Noche ${km} km` : `Parada ${km} km`,
         lat: Number(lat),
         lng: Number(lng),
-        type: 'cafe',
+        type: isNight ? 'noche' : 'cafe',
+        nights: isNight ? 1 : 0,
         elev: null,
-        note: `Punto de descanso sugerido (${km} km)`
+        note: isNight ? `Parada para dormir sugerida (${km} km)` : `Punto de descanso sugerido (${km} km)`
       });
       if (map) map.closePopup();
-      showToast(`Parada de ${km} km agregada al recorrido`, 'ok');
+      showToast(isNight ? `Noche de ${km} km agregada` : `Parada de ${km} km agregada`, 'ok');
     }
 
     // --- Servicios a pedido sobre la ruta (Combustible / Gomerías / Talleres via Overpass) ---
@@ -3133,6 +3197,13 @@ ${trkPoints}
         saveState();
         renderKmStopMarkers();
       });
+      const tpSel = document.getElementById('editWpType');
+      if (tpSel) tpSel.addEventListener('change', toggleEditNightsField);
+      const sdIn = document.getElementById('tripStartDateInput');
+      if (sdIn) sdIn.addEventListener('change', (e) => {
+        state.tripStartDate = e.target.value || '';
+        saveState();
+      });
       if (sl) sl.addEventListener('input', (e) => {
         state.stopIntervalKm = Number(e.target.value) || 400;
         if (lb) lb.textContent = `${state.stopIntervalKm} km`;
@@ -3140,6 +3211,121 @@ ${trkPoints}
         saveState();
         renderKmStopMarkers();
       });
+    }
+
+
+    function toggleEditNightsField() {
+      const typeSel = document.getElementById('editWpType');
+      const nWrap = document.getElementById('editWpNightsWrap');
+      const eWrap = document.getElementById('editWpElevWrap');
+      if (!typeSel || !nWrap) return;
+      const isNight = typeSel.value === 'noche';
+      nWrap.classList.toggle('hidden', !isNight);
+      if (eWrap) eWrap.classList.toggle('hidden', isNight);
+    }
+
+    function formatItineraryDate(baseDateStr, offsetDays) {
+      if (!baseDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)) return '';
+      const [y, m, d] = baseDateStr.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + offsetDays);
+      return dt.toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    function computeItinerary() {
+      const n = state.waypoints.length;
+      if (n < 2) return { days: [], totalDays: n === 1 ? 1 : 0, totalNights: 0 };
+      const speed = Math.max(20, Number(state.moto.avgSpeedKmh) || 85);
+      const days = [];
+      let dayNum = 1;
+      let startIdx = 0;
+      let totalNights = 0;
+
+      for (let i = 1; i < n; i++) {
+        const wp = state.waypoints[i];
+        const isLast = i === n - 1;
+        const isNight = wp.type === 'noche';
+        if (!isNight && !isLast) continue;
+
+        const startKm = state.legDistancesKm[startIdx] || 0;
+        const endKm = state.legDistancesKm[i] || startKm;
+        const km = Math.max(0, endKm - startKm);
+        const nights = isNight ? Math.max(1, Math.round(Number(wp.nights) || 1)) : 0;
+        totalNights += nights;
+
+        days.push({
+          day: dayNum,
+          dateLabel: formatItineraryDate(state.tripStartDate, dayNum - 1),
+          kind: 'ride',
+          fromName: cityOnly(state.waypoints[startIdx].name),
+          toName: cityOnly(wp.name),
+          km,
+          hours: km / speed,
+          nights,
+          stayNote: wp.note || ''
+        });
+        dayNum++;
+
+        // Extra stay/rest days if nights >= 2
+        for (let extra = 1; extra < nights; extra++) {
+          days.push({
+            day: dayNum,
+            dateLabel: formatItineraryDate(state.tripStartDate, dayNum - 1),
+            kind: 'stay',
+            fromName: cityOnly(wp.name),
+            toName: cityOnly(wp.name),
+            km: 0,
+            hours: 0,
+            nights: 0,
+            stayNote: wp.note || 'Día de estadía / descanso'
+          });
+          dayNum++;
+        }
+
+        startIdx = i;
+      }
+
+      return { days, totalDays: days.length, totalNights };
+    }
+
+    function buildItineraryReportHtml() {
+      const itin = computeItinerary();
+      if (!itin.days.length) return '';
+      const hasOvernight = itin.totalNights > 0;
+      if (!hasOvernight && !state.tripStartDate) return '';
+      const rows = itin.days.map(d => {
+        const routeTxt = d.kind === 'stay'
+          ? `<em>Estadía / descanso en ${escapeHtml(d.toName)}</em>`
+          : `${escapeHtml(d.fromName)} → ${escapeHtml(d.toName)}`;
+        const kmTxt = d.kind === 'stay' ? '—' : `${d.km.toFixed(d.km >= 100 ? 0 : 1)} km`;
+        const timeTxt = d.kind === 'stay' ? '—' : formatDuration(d.hours);
+        const nightTxt = d.nights > 0 ? `🛏 ${d.nights} ${d.nights === 1 ? 'noche' : 'noches'}` : '—';
+        return `
+          <tr style="background:${d.kind === 'stay' ? '#eef2ff' : '#fff'};">
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:700;white-space:nowrap;">Día ${d.day}${d.dateLabel ? `<div style="font-size:10px;font-weight:500;color:#64748b;">${escapeHtml(d.dateLabel)}</div>` : ''}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${routeTxt}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;text-align:right;font-variant-numeric:tabular-nums;">${kmTxt}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;text-align:right;font-variant-numeric:tabular-nums;">${timeTxt}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#3730a3;font-weight:600;">${nightTxt}</td>
+            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#334155;">${escapeHtml(d.stayNote || '—')}</td>
+          </tr>`;
+      }).join('');
+      return `
+        <h2 style="font-size:14px;font-weight:800;margin:0 0 8px;">Itinerario día por día (${itin.totalDays} ${itin.totalDays === 1 ? 'día' : 'días'}${itin.totalNights ? ` • ${itin.totalNights} ${itin.totalNights === 1 ? 'noche' : 'noches'}` : ''})</h2>
+        <div style="overflow-x:auto;margin-bottom:18px;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead>
+              <tr style="background:#3730a3;color:#fff;text-align:left;">
+                <th style="padding:7px 9px;">Día</th>
+                <th style="padding:7px 9px;">Tramo / Estadía</th>
+                <th style="padding:7px 9px;text-align:right;">Km</th>
+                <th style="padding:7px 9px;text-align:right;">Tiempo est.</th>
+                <th style="padding:7px 9px;">Alojamiento</th>
+                <th style="padding:7px 9px;">Notas</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
     }
 
     // --- Boot ---
