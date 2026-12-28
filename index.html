@@ -2356,7 +2356,9 @@
       const base = isLiveHttp
         ? (window.location.origin + window.location.pathname)
         : CANONICAL_GH_PAGES;
-      return `${base}?r=${encodeRouteToToken(routeObj)}`;
+      const titleClean = String(routeObj?.title || '').trim().slice(0, 60);
+      const tParam = titleClean ? `&t=${encodeURIComponent(titleClean)}` : '';
+      return `${base}?r=${encodeRouteToToken(routeObj)}${tParam}`;
     }
 
     function openShareModal(routeObj) {
@@ -2379,12 +2381,17 @@
         warnBox.classList.add('hidden');
       }
       document.getElementById('btnTestShareUrl').href = shareUrl;
-      const waText = `Mirá este recorrido en moto (${target.title || 'MotoRuta'}):\n${shareUrl}`;
+      const cleanTitle = String(target.title || '').trim() || 'MotoRuta';
+      const distTxt = (target === state && state.totalDistanceKm > 0)
+        ? ` (${state.totalDistanceKm.toFixed(state.totalDistanceKm >= 100 ? 0 : 1)} km)`
+        : '';
+      const waText = `*${cleanTitle}*${distTxt}\nMirá este recorrido en moto:\n${shareUrl}`;
+      window.__lastShareText = waText;
       document.getElementById('btnShareWhatsapp').href = `https://wa.me/?text=${encodeURIComponent(waText)}`;
       const modal = document.getElementById('shareModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      copyTextToClipboard(shareUrl);
+      copyTextToClipboard(waText);
     }
 
     // Antes de pisar el recorrido local con uno recibido por enlace, lo resguarda en "Rutas"
@@ -2873,6 +2880,7 @@ ${trkPoints}
       // Inputs
       document.getElementById('routeTitleInput').addEventListener('input', (e) => {
         state.title = e.target.value;
+        document.title = state.title.trim() ? `${state.title.trim()} — MotoRuta` : 'MotoRuta — Planificador de recorridos';
         saveState();
       });
       document.getElementById('routeNotesInput').addEventListener('input', (e) => {
@@ -3066,7 +3074,8 @@ ${trkPoints}
         document.getElementById('shareModal').classList.remove('flex');
       });
       document.getElementById('btnCopyShareUrl').addEventListener('click', () => {
-        copyTextToClipboard(document.getElementById('shareUrlInput').value);
+        const textToCopy = window.__lastShareText || document.getElementById('shareUrlInput').value;
+        copyTextToClipboard(textToCopy);
       });
 
       // Google Maps & GPS
