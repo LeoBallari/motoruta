@@ -450,6 +450,10 @@
     .help-dot { width:11px; height:11px; border-radius:9999px; flex-shrink:0; margin-top:2px; border:1.5px solid #fff; box-shadow:0 0 0 1px rgba(15,23,42,0.2); }
     html.dark .help-dot-destino { box-shadow:0 0 0 1px rgba(255,255,255,0.55); border-color:#475569; }
     .help-card { padding:0.55rem 0.65rem; border-radius:0.6rem; border:1px solid #e2e8f0; background:#fff; }
+    .saved-routes-list { max-height: none; overflow-y: visible; }
+    @media (min-width: 1024px) {
+      .saved-routes-list { max-height: calc(100vh - 245px); min-height: 520px; overflow-y: auto; }
+    }
     html.dark .help-card { background:#0f172a; border-color:#1e293b; }
   </style>
 </head>
@@ -622,7 +626,7 @@
           <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
             Guardá tu recorrido principal y creá variantes o recorridos auxiliares durante el viaje. Se almacenan en tu navegador (localStorage).
           </p>
-          <div id="savedRoutesList" class="flex flex-col gap-2 max-h-[420px] overflow-y-auto pr-1 scrollbar-thin"></div>
+          <div id="savedRoutesList" class="flex flex-col gap-2 saved-routes-list pr-1 scrollbar-thin"></div>
         </div>
 
         <!-- Tab 3: Moto Config & Notes -->
