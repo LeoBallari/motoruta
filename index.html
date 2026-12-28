@@ -451,6 +451,19 @@
     html.dark .help-dot-destino { box-shadow:0 0 0 1px rgba(255,255,255,0.55); border-color:#475569; }
     .help-card { padding:0.55rem 0.65rem; border-radius:0.6rem; border:1px solid #e2e8f0; background:#fff; }
     .saved-routes-list { max-height: none; overflow-y: visible; }
+    .map-touch-locked, .map-touch-locked * { touch-action: pan-y !important; }
+    .map-lock-btn {
+      display:inline-flex; align-items:center; gap:4px;
+      padding:3px 8px; border-radius:0.5rem;
+      font-size:11px; font-weight:700; cursor:pointer;
+      border:1px solid #cbd5e1; background:#fff; color:#0f172a;
+      white-space:nowrap; transition:background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .map-lock-btn.locked { background:#fef3c7; border-color:#f59e0b; color:#92400e; }
+    .map-lock-btn.unlocked { background:#dcfce7; border-color:#16a34a; color:#166534; }
+    html.dark .map-lock-btn { background:#0f172a; border-color:#334155; color:#e2e8f0; }
+    html.dark .map-lock-btn.locked { background:rgba(120,53,15,0.45); border-color:#f59e0b; color:#fcd34d; }
+    html.dark .map-lock-btn.unlocked { background:rgba(20,83,45,0.45); border-color:#22c55e; color:#86efac; }
     @media (min-width: 1024px) {
       .saved-routes-list { max-height: calc(100vh - 245px); min-height: 520px; overflow-y: auto; }
     }
@@ -694,9 +707,14 @@
         <div class="px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
             <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-            <span>Clic para agregar punto • Arrastrá la línea o los pines para desviar</span>
+            <span id="mapHintText">Clic para agregar punto • Arrastrá la línea o los pines para desviar</span>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="btnMapLock" type="button" title="Bloquear o desbloquear el mapa en celular para evitar toques accidentales al scrollear"
+              class="map-lock-btn unlocked">
+              <span id="mapLockIcon">🔓</span>
+              <span id="mapLockLabel">Editar</span>
+            </button>
             <button id="btnMyLocation" type="button" title="Ir a mi ubicación GPS"
               class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500 transition">
               <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-amber-600 dark:text-amber-400"></i>
@@ -1302,6 +1320,49 @@
       );
     }
 
+    const isTouchDevice = () => Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    let mapTouchLocked = isTouchDevice();
+
+    function applyMapTouchLockState(showFeedback = false) {
+      if (!map) return;
+      const mapEl = document.getElementById('map');
+      const btn = document.getElementById('btnMapLock');
+      const icon = document.getElementById('mapLockIcon');
+      const lbl = document.getElementById('mapLockLabel');
+      const hint = document.getElementById('mapHintText');
+      const hitEl = (typeof routeHitPolyline !== 'undefined' && routeHitPolyline && routeHitPolyline.getElement)
+        ? routeHitPolyline.getElement()
+        : null;
+
+      if (mapTouchLocked) {
+        map.dragging.disable();
+        if (map.touchZoom) map.touchZoom.disable();
+        if (map.doubleClickZoom) map.doubleClickZoom.disable();
+        if (mapEl) mapEl.classList.add('map-touch-locked');
+        if (hitEl) { hitEl.style.touchAction = 'pan-y'; hitEl.style.pointerEvents = 'none'; }
+        if (btn) { btn.classList.add('locked'); btn.classList.remove('unlocked'); }
+        if (icon) icon.textContent = '🔒';
+        if (lbl) lbl.textContent = 'Bloqueado';
+        if (hint) hint.textContent = 'Mapa bloqueado para scrollear cómodo • Tocá Bloqueado para editar';
+        if (showFeedback) showToast('Mapa bloqueado: ahora podés scrollear sin moverlo', 'info');
+      } else {
+        if (!mapTouchLocked) map.dragging.enable();
+        if (map.touchZoom) map.touchZoom.enable();
+        if (map.doubleClickZoom) map.doubleClickZoom.enable();
+        if (mapEl) mapEl.classList.remove('map-touch-locked');
+        if (hitEl) { hitEl.style.touchAction = 'none'; hitEl.style.pointerEvents = 'auto'; }
+        if (btn) { btn.classList.add('unlocked'); btn.classList.remove('locked'); }
+        if (icon) icon.textContent = '🔓';
+        if (lbl) lbl.textContent = 'Editar';
+        if (hint) {
+          hint.textContent = isTouchDevice()
+            ? 'Mantené apretado ½ seg para agregar un punto • Arrastrá la línea para desviar'
+            : 'Clic para agregar punto • Arrastrá la línea o los pines para desviar';
+        }
+        if (showFeedback) showToast('Mapa desbloqueado: mantené apretado ½ seg para agregar puntos', 'ok');
+      }
+    }
+
     // --- Map Init ---
     function initMap() {
       map = L.map('map', { zoomControl: true }).setView([-32.5858, -61.1678], 7);
@@ -1356,6 +1417,7 @@
       const hitEl = routeHitPolyline.getElement();
       hitEl.style.touchAction = 'none';
       hitEl.addEventListener('pointerdown', (ev) => {
+        if (mapTouchLocked) return;
         if (!ev.isPrimary || ev.button !== 0 || state.waypoints.length < 2) return;
         ev.stopPropagation();
         ev.preventDefault();
@@ -1413,9 +1475,8 @@
       });
       document.addEventListener('pointercancel', () => finishDragBend(null));
 
-      map.on('click', (e) => {
-        if (dragBend.active || (Date.now() - lastDragEndTime < 400)) return;
-        const { lat, lng } = e.latlng;
+      function addPointAtLatLng(latlng) {
+        const { lat, lng } = latlng;
         const idxAdded = addWaypoint({
           name: `Punto ${state.waypoints.length + 1}`,
           lat: Number(lat.toFixed(5)),
@@ -1425,7 +1486,65 @@
           note: ''
         });
         if (idxAdded === state.waypoints.length - 1) showToast('Punto agregado al recorrido', 'ok');
+      }
+
+      // En PC: clic simple agrega punto (si no está bloqueado).
+      // En celular/táctil: un toque simple NO agrega puntos; se usa pulsación larga (~500ms).
+      let longPressTimer = null;
+      let longPressStart = null;
+      let longPressTriggered = false;
+      const mapEl = map.getContainer();
+
+      const cancelLongPress = () => {
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        longPressStart = null;
+      };
+
+      mapEl.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType !== 'touch' || mapTouchLocked || dragBend.active) return;
+        if (!ev.isPrimary) { cancelLongPress(); return; }
+        if (ev.target && ev.target.closest && (ev.target.closest('.leaflet-control') || ev.target.closest('.leaflet-marker-icon') || ev.target.closest('.leaflet-popup'))) return;
+        longPressTriggered = false;
+        longPressStart = { x: ev.clientX, y: ev.clientY };
+        longPressTimer = setTimeout(() => {
+          longPressTimer = null;
+          if (mapTouchLocked || dragBend.active) return;
+          longPressTriggered = true;
+          lastDragEndTime = Date.now();
+          if (navigator.vibrate) try { navigator.vibrate(35); } catch (err) {}
+          const ll = map.mouseEventToLatLng(ev);
+          addPointAtLatLng(ll);
+        }, 500);
+      }, { passive: true });
+
+      mapEl.addEventListener('pointermove', (ev) => {
+        if (!longPressStart) return;
+        if (Math.hypot(ev.clientX - longPressStart.x, ev.clientY - longPressStart.y) > 10) {
+          cancelLongPress();
+        }
+      }, { passive: true });
+      mapEl.addEventListener('pointerup', cancelLongPress, { passive: true });
+      mapEl.addEventListener('pointercancel', cancelLongPress, { passive: true });
+
+      map.on('click', (e) => {
+        if (mapTouchLocked || dragBend.active || longPressTriggered || (Date.now() - lastDragEndTime < 400)) {
+          longPressTriggered = false;
+          return;
+        }
+        const evType = e.originalEvent && e.originalEvent.pointerType;
+        if (evType === 'touch' || isTouchDevice()) return;
+        addPointAtLatLng(e.latlng);
       });
+
+      const btnLock = document.getElementById('btnMapLock');
+      if (btnLock) {
+        btnLock.addEventListener('click', () => {
+          mapTouchLocked = !mapTouchLocked;
+          cancelLongPress();
+          applyMapTouchLockState(true);
+        });
+      }
+      applyMapTouchLockState(false);
     }
 
     function updateLayerButtons(activeKey) {
