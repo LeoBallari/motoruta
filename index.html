@@ -427,6 +427,19 @@
     html.dark .wp-row-dragging { background:rgba(120,53,15,0.35) !important; }
     .wp-drop-above { border-top:2.5px solid #f59e0b !important; }
     .wp-drop-below { border-bottom:2.5px solid #f59e0b !important; }
+    .lodging-box { border:1px solid #c7d2fe; background:#eef2ff66; border-radius:0.65rem; padding:0.6rem; display:flex; flex-direction:column; gap:0.45rem; }
+    html.dark .lodging-box { border-color:rgba(99,102,241,0.45); background:rgba(30,27,75,0.35); }
+    .lodging-chip { font-size:10.5px; font-weight:600; padding:2px 7px; border-radius:9999px; border:1px solid #cbd5e1; background:#fff; color:#334155; cursor:pointer; white-space:nowrap; }
+    .lodging-chip.active { background:#4f46e5; border-color:#4f46e5; color:#fff; }
+    html.dark .lodging-chip { background:#1e293b; border-color:#475569; color:#cbd5e1; }
+    html.dark .lodging-chip.active { background:#6366f1; border-color:#6366f1; color:#fff; }
+    .lodging-list { max-height:175px; overflow-y:auto; display:flex; flex-direction:column; gap:0.3rem; }
+    .lodging-item { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.38rem 0.5rem; border-radius:0.45rem; background:#fff; border:1px solid #e2e8f0; font-size:11.5px; }
+    html.dark .lodging-item { background:#0f172a; border-color:#334155; color:#e2e8f0; }
+    .lodging-ext-link { font-size:10.5px; font-weight:600; padding:3px 7px; border-radius:0.45rem; border:1px solid #cbd5e1; background:#fff; color:#334155; text-decoration:none; white-space:nowrap; }
+    .lodging-ext-link:hover { border-color:#4f46e5; color:#4f46e5; }
+    html.dark .lodging-ext-link { background:#1e293b; border-color:#475569; color:#e2e8f0; }
+    .lodging-hidden { display:none !important; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -732,15 +745,15 @@
   </footer>
 
   <!-- Edit Waypoint Modal -->
-  <div id="editModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] hidden items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl w-full max-w-md overflow-hidden">
+  <div id="editModal" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl w-full max-w-md overflow-hidden" style="max-height:92vh;display:flex;flex-direction:column;">
       <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/60">
         <h3 class="font-bold text-slate-900 dark:text-white text-sm">Editar punto de paso</h3>
         <button id="btnCloseEdit" type="button" class="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <form id="editWpForm" class="p-4 flex flex-col gap-3">
+      <form id="editWpForm" class="p-4 flex flex-col gap-3" style="overflow-y:auto;">
         <input type="hidden" id="editWpId" />
         <div>
           <label for="editWpName" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nombre</label>
@@ -782,6 +795,35 @@
           <label for="editWpNote" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Notas (opcional)</label>
           <textarea id="editWpNote" rows="2" placeholder="Ej: Estación YPF a la salida, revisar presión, curvas cerradas..."
             class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+        </div>
+        <div id="editLodgingWrap" class="lodging-box lodging-hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap;">
+            <button type="button" id="btnSearchLodging" style="font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:0.45rem;border:none;background:#4f46e5;color:#fff;cursor:pointer;">
+              Sugerir alojamientos
+            </button>
+            <div style="display:flex;align-items:center;gap:0.35rem;">
+              <a id="lodgingLinkMaps" href="#" target="_blank" rel="noopener" class="lodging-ext-link">Maps</a>
+              <a id="lodgingLinkBooking" href="#" target="_blank" rel="noopener" class="lodging-ext-link">Booking</a>
+            </div>
+          </div>
+          <div id="lodgingControls" class="lodging-hidden" style="display:flex;flex-direction:column;gap:0.35rem;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;flex-wrap:wrap;">
+              <div id="lodgingFilterChips" style="display:flex;gap:0.25rem;flex-wrap:wrap;">
+                <button type="button" class="lodging-chip active" data-lfilter="all">Todos</button>
+                <button type="button" class="lodging-chip" data-lfilter="hotel">Hotel</button>
+                <button type="button" class="lodging-chip" data-lfilter="cabana">Cabañas</button>
+                <button type="button" class="lodging-chip" data-lfilter="hostel">Hostel</button>
+                <button type="button" class="lodging-chip" data-lfilter="camping">Camping</button>
+              </div>
+              <select id="lodgingRadius" style="font-size:10.5px;padding:2px 5px;border-radius:0.4rem;border:1px solid #cbd5e1;background:#fff;color:#0f172a;">
+                <option value="3000">3 km</option>
+                <option value="8000" selected>8 km</option>
+                <option value="15000">15 km</option>
+              </select>
+            </div>
+            <div id="lodgingStatus" style="font-size:10.5px;color:#475569;"></div>
+            <div id="lodgingResults" class="lodging-list"></div>
+          </div>
         </div>
         <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           <button type="button" id="btnCancelEdit" class="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">Cancelar</button>
@@ -1558,6 +1600,7 @@
       document.getElementById('editWpNote').value = wp.note || '';
       const nEl = document.getElementById('editWpNights');
       if (nEl) nEl.value = Math.max(1, Number(wp.nights) || 1);
+      if (typeof resetLodgingPanel === 'function') resetLodgingPanel();
       toggleEditNightsField();
       const modal = document.getElementById('editModal');
       modal.classList.remove('hidden');
@@ -3388,10 +3431,15 @@ ${trkPoints}
       const typeSel = document.getElementById('editWpType');
       const nWrap = document.getElementById('editWpNightsWrap');
       const eWrap = document.getElementById('editWpElevWrap');
+      const lWrap = document.getElementById('editLodgingWrap');
       if (!typeSel || !nWrap) return;
       const isNight = typeSel.value === 'noche';
       nWrap.classList.toggle('hidden', !isNight);
       if (eWrap) eWrap.classList.toggle('hidden', isNight);
+      if (lWrap) {
+        lWrap.classList.toggle('lodging-hidden', !isNight);
+        if (isNight && typeof updateLodgingExternalLinks === 'function') updateLodgingExternalLinks();
+      }
     }
 
     function formatItineraryDate(baseDateStr, offsetDays) {
@@ -3523,6 +3571,223 @@ ${trkPoints}
         recalculateRoute(false);
       }
     });
-  </script>
+  
+    // --- Sugeridor liviano de alojamientos a pedido (Overpass API) ---
+    const lodgingCache = new Map();
+    let lodgingActiveItems = [];
+    let lodgingActiveFilter = 'all';
+
+    function lodgingCategory(tourism) {
+      if (tourism === 'chalet' || tourism === 'cabin') return 'cabana';
+      if (tourism === 'hostel') return 'hostel';
+      if (tourism === 'camp_site' || tourism === 'caravan_site') return 'camping';
+      return 'hotel';
+    }
+
+    function lodgingLabel(tourism) {
+      const map = {
+        hotel: 'Hotel',
+        motel: 'Motel',
+        guest_house: 'Hostería',
+        apartment: 'Apart',
+        chalet: 'Cabaña',
+        hostel: 'Hostel',
+        camp_site: 'Camping'
+      };
+      return map[tourism] || 'Alojamiento';
+    }
+
+    function haversineKmSimple(lat1, lng1, lat2, lng2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getLodgingDateRange() {
+      const id = document.getElementById('editWpId')?.value;
+      const nights = Math.max(1, Number(document.getElementById('editWpNights')?.value) || 1);
+      const base = state.tripStartDate;
+      if (!base || !/^\d{4}-\d{2}-\d{2}$/.test(base) || !id) return null;
+      const idx = state.waypoints.findIndex(w => w.id === id);
+      if (idx < 0) return null;
+      let offsetDays = 0;
+      for (let i = 1; i < idx; i++) {
+        const w = state.waypoints[i];
+        if (w.type === 'noche') offsetDays += Math.max(1, Math.round(Number(w.nights) || 1));
+      }
+      const [y, m, d] = base.split('-').map(Number);
+      const fmt = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      return {
+        checkin: fmt(new Date(y, m - 1, d + offsetDays)),
+        checkout: fmt(new Date(y, m - 1, d + offsetDays + nights))
+      };
+    }
+
+    function updateLodgingExternalLinks() {
+      const nameRaw = document.getElementById('editWpName')?.value || '';
+      const city = cityOnly(nameRaw) || nameRaw.trim();
+      const lat = Number(document.getElementById('editWpLat')?.value);
+      const lng = Number(document.getElementById('editWpLng')?.value);
+      const mapsLink = document.getElementById('lodgingLinkMaps');
+      const bookLink = document.getElementById('lodgingLinkBooking');
+      if (mapsLink) {
+        const q = encodeURIComponent(city ? `alojamiento en ${city}` : 'alojamiento');
+        mapsLink.href = isFinite(lat) && isFinite(lng)
+          ? `https://www.google.com/maps/search/${q}/@${lat.toFixed(4)},${lng.toFixed(4)},13z`
+          : `https://www.google.com/maps/search/${q}`;
+      }
+      if (bookLink) {
+        let url = `https://www.booking.com/searchresults.es.html?ss=${encodeURIComponent(city || 'Argentina')}`;
+        const range = getLodgingDateRange();
+        if (range) url += `&checkin=${range.checkin}&checkout=${range.checkout}`;
+        bookLink.href = url;
+      }
+    }
+
+    function resetLodgingPanel() {
+      const ctrl = document.getElementById('lodgingControls');
+      const list = document.getElementById('lodgingResults');
+      const status = document.getElementById('lodgingStatus');
+      if (ctrl) ctrl.classList.add('lodging-hidden');
+      if (list) list.innerHTML = '';
+      if (status) status.textContent = '';
+      lodgingActiveItems = [];
+      lodgingActiveFilter = 'all';
+      document.querySelectorAll('#lodgingFilterChips .lodging-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.lfilter === 'all');
+      });
+    }
+
+    function appendLodgingToNote(item) {
+      const noteEl = document.getElementById('editWpNote');
+      if (!noteEl) return;
+      const parts = [`${item.name} (${item.label})`];
+      if (item.phone) parts.push(`tel: ${item.phone}`);
+      if (item.hasParking) parts.push('con estacionamiento');
+      const line = parts.join(' - ');
+      const cur = noteEl.value.trim();
+      if (cur.toLowerCase().includes(item.name.toLowerCase())) return;
+      noteEl.value = cur ? `${cur}\n${line}` : line;
+      noteEl.focus();
+    }
+
+    function renderLodgingList() {
+      const list = document.getElementById('lodgingResults');
+      const status = document.getElementById('lodgingStatus');
+      if (!list || !status) return;
+      const filtered = lodgingActiveFilter === 'all'
+        ? lodgingActiveItems
+        : lodgingActiveItems.filter(it => it.category === lodgingActiveFilter);
+      const shown = filtered.slice(0, 15);
+      if (!shown.length) {
+        status.textContent = lodgingActiveItems.length
+          ? 'No hay resultados para ese filtro. Probá "Todos" o ampliá el radio.'
+          : 'No se encontraron alojamientos cargados en OpenStreetMap acá. Probá ampliar el radio o usá Maps/Booking.';
+        list.innerHTML = '';
+        return;
+      }
+      status.textContent = `${shown.length} de ${filtered.length} sugerencias cercanas (OSM, sin precios/disponibilidad).`;
+      list.innerHTML = shown.map((it, idx) => {
+        const meta = [it.label, `${it.distKm.toFixed(1)} km`];
+        if (it.hasParking) meta.push('cochera');
+        if (it.phone) meta.push(it.phone);
+        return `<div class="lodging-item">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.name)}</div>
+            <div style="font-size:10px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(meta.join(' • '))}</div>
+          </div>
+          <button type="button" data-lidx="${idx}" class="lodging-add-btn" style="font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:0.4rem;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;cursor:pointer;white-space:nowrap;flex-shrink:0;">+ Nota</button>
+        </div>`;
+      }).join('');
+      list.querySelectorAll('.lodging-add-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = shown[Number(btn.dataset.lidx)];
+          if (item) appendLodgingToNote(item);
+        });
+      });
+    }
+
+    async function searchLodgingSuggestions() {
+      const lat = Number(document.getElementById('editWpLat')?.value);
+      const lng = Number(document.getElementById('editWpLng')?.value);
+      const radius = Number(document.getElementById('lodgingRadius')?.value) || 8000;
+      const ctrl = document.getElementById('lodgingControls');
+      const status = document.getElementById('lodgingStatus');
+      const list = document.getElementById('lodgingResults');
+      if (!isFinite(lat) || !isFinite(lng) || !ctrl || !status || !list) return;
+      updateLodgingExternalLinks();
+      ctrl.classList.remove('lodging-hidden');
+
+      const cacheKey = `${lat.toFixed(3)},${lng.toFixed(3)},${radius}`;
+      if (lodgingCache.has(cacheKey)) {
+        lodgingActiveItems = lodgingCache.get(cacheKey);
+        renderLodgingList();
+        return;
+      }
+
+      status.textContent = 'Buscando alojamientos cercanos...';
+      list.innerHTML = '';
+      const q = `[out:json][timeout:18];(nwr["tourism"~"^(hotel|motel|guest_house|apartment|chalet|hostel|camp_site)$"](around:${radius},${lat},${lng}););out center tags;`;
+      try {
+        const resp = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(q)
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        const seen = new Set();
+        const items = [];
+        for (const el of (data.elements || [])) {
+          const tags = el.tags || {};
+          const name = (tags.name || '').trim();
+          if (!name) continue;
+          const elLat = el.lat ?? el.center?.lat;
+          const elLng = el.lon ?? el.center?.lon;
+          if (!isFinite(elLat) || !isFinite(elLng)) continue;
+          const key = name.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const tourism = tags.tourism || 'hotel';
+          items.push({
+            name,
+            tourism,
+            category: lodgingCategory(tourism),
+            label: lodgingLabel(tourism),
+            distKm: haversineKmSimple(lat, lng, elLat, elLng),
+            phone: (tags.phone || tags['contact:phone'] || '').trim(),
+            hasParking: Boolean(tags.parking && tags.parking !== 'no')
+          });
+        }
+        items.sort((a, b) => a.distKm - b.distKm);
+        lodgingCache.set(cacheKey, items);
+        lodgingActiveItems = items;
+        renderLodgingList();
+      } catch (err) {
+        status.textContent = 'No se pudo consultar OpenStreetMap ahora. Probá con Maps o Booking.';
+      }
+    }
+
+    (function bindLodgingEvents() {
+      const btn = document.getElementById('btnSearchLodging');
+      if (btn) btn.addEventListener('click', searchLodgingSuggestions);
+      const rad = document.getElementById('lodgingRadius');
+      if (rad) rad.addEventListener('change', searchLodgingSuggestions);
+      const nEl = document.getElementById('editWpNights');
+      if (nEl) nEl.addEventListener('change', updateLodgingExternalLinks);
+      const nmEl = document.getElementById('editWpName');
+      if (nmEl) nmEl.addEventListener('input', updateLodgingExternalLinks);
+      document.querySelectorAll('#lodgingFilterChips .lodging-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          lodgingActiveFilter = chip.dataset.lfilter || 'all';
+          document.querySelectorAll('#lodgingFilterChips .lodging-chip').forEach(c => c.classList.toggle('active', c === chip));
+          renderLodgingList();
+        });
+      });
+    })();
+</script>
 </body>
 </html>
