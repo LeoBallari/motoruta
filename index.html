@@ -440,6 +440,17 @@
     .lodging-ext-link:hover { border-color:#4f46e5; color:#4f46e5; }
     html.dark .lodging-ext-link { background:#1e293b; border-color:#475569; color:#e2e8f0; }
     .lodging-hidden { display:none !important; }
+    .help-dialog { max-width:44rem; max-height:92vh; }
+    .help-cols { display:grid; grid-template-columns:1fr; gap:0.65rem; }
+    @media (min-width: 640px) { .help-cols { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+    .help-legend { display:grid; grid-template-columns:1fr; gap:0.35rem 0.65rem; }
+    @media (min-width: 520px) { .help-legend { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+    .help-legend-item { display:flex; align-items:flex-start; gap:0.45rem; padding:0.3rem 0.45rem; border-radius:0.5rem; background:#f8fafc; border:1px solid #e2e8f0; }
+    html.dark .help-legend-item { background:rgba(30,41,59,0.75); border-color:#334155; }
+    .help-dot { width:11px; height:11px; border-radius:9999px; flex-shrink:0; margin-top:2px; border:1.5px solid #fff; box-shadow:0 0 0 1px rgba(15,23,42,0.2); }
+    html.dark .help-dot-destino { box-shadow:0 0 0 1px rgba(255,255,255,0.55); border-color:#475569; }
+    .help-card { padding:0.55rem 0.65rem; border-radius:0.6rem; border:1px solid #e2e8f0; background:#fff; }
+    html.dark .help-card { background:#0f172a; border-color:#1e293b; }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -917,50 +928,67 @@
   </div>
 
   <!-- Quick Help Modal -->
-  <div id="helpModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-5 overflow-y-auto">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
-      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
+  <div id="helpModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full help-dialog flex flex-col overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
         <div class="flex items-center gap-2">
           <i data-lucide="help-circle" class="w-4 h-4 text-amber-400"></i>
-          <h3 class="font-bold text-sm">Ayuda rápida y trucos de MotoRuta</h3>
+          <h3 class="font-bold text-sm">Ayuda rápida — Colores y funciones de MotoRuta</h3>
         </div>
-        <button id="btnCloseHelp" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300">
+        <button id="btnCloseHelp" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300" title="Cerrar (Esc)">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-      <div class="p-4 flex flex-col gap-3 text-xs text-slate-700 dark:text-slate-200 overflow-y-auto leading-relaxed">
+      <div class="p-3.5 flex flex-col gap-2.5 text-[11.5px] text-slate-700 dark:text-slate-200 overflow-y-auto leading-snug">
         <div>
-          <div class="font-bold text-slate-900 dark:text-white mb-1">Armar y desviar la ruta</div>
-          <ul class="flex flex-col gap-1" style="padding-left:16px;list-style:disc;">
-            <li><strong>Agregar puntos:</strong> buscá una ciudad arriba o tocá directo en el mapa (si cae cerca de un tramo existente, se inserta en el medio solo).</li>
-            <li><strong>Desviar el camino:</strong> arrastrá la <strong>línea naranja</strong> del recorrido con el mouse o el dedo para crear un desvío.</li>
-            <li><strong>Reordenar:</strong> arrastrá el tirador <strong>⋮⋮</strong> a la izquierda de cada punto (o usá las flechas ▲ / ▼).</li>
-            <li><strong>Renombrar al toque:</strong> hacé clic directo sobre el <strong>nombre</strong> en la lista, escribí y presioná Enter.</li>
-          </ul>
+          <div class="font-bold text-slate-900 dark:text-white mb-1.5 flex items-center justify-between gap-2 flex-wrap">
+            <span>Significado de cada color de punto</span>
+            <span class="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">Cambialo con ✎ Editar (o clic en el pin → Renombrar / Editar)</span>
+          </div>
+          <div class="help-legend">
+            <div class="help-legend-item"><span class="help-dot" style="background:#10b981;"></span><div><strong>Inicio</strong> — Partida del viaje (km 0).</div></div>
+            <div class="help-legend-item"><span class="help-dot" style="background:#2563eb;"></span><div><strong>Paso</strong> — Desvío o ciudad guía; no cierra el día.</div></div>
+            <div class="help-legend-item"><span class="help-dot" style="background:#ef4444;"></span><div><strong>Combustible</strong> — Estación elegida para cargar.</div></div>
+            <div class="help-legend-item"><span class="help-dot" style="background:#f59e0b;"></span><div><strong>Parada / Café</strong> — Descanso o almuerzo en ruta.</div></div>
+            <div class="help-legend-item"><span class="help-dot" style="background:#8b5cf6;"></span><div><strong>Mirador</strong> — Paisaje o punto para fotos.</div></div>
+            <div class="help-legend-item"><span class="help-dot" style="background:#4f46e5;"></span><div><strong>Noche / Dormir</strong> — Cierra el día, suma <strong>Noches</strong> (1–30) y habilita alojamientos.</div></div>
+            <div class="help-legend-item" style="grid-column:1 / -1;"><span class="help-dot help-dot-destino" style="background:#0f172a;"></span><div><strong>Destino</strong> — Llegada final del recorrido; cierra la última jornada en el Informe.</div></div>
+          </div>
         </div>
-        <div>
-          <div class="font-bold text-slate-900 dark:text-white mb-1">Tipos de punto y noches (lo más útil)</div>
-          <ul class="flex flex-col gap-1" style="padding-left:16px;list-style:disc;">
-            <li>Tocá el lápiz <strong>✎</strong> (o el pin en el mapa → <em>Renombrar / Editar</em>) para cambiar el tipo: <strong>Inicio</strong>, <strong>Paso</strong>, <strong>Combustible</strong>, <strong>Parada/Café</strong>, <strong>Mirador</strong>, <strong>Noche / Dormir</strong> o <strong>Destino</strong>.</li>
-            <li>Al elegir <strong>Noche / Dormir</strong> aparece el selector de <strong>Noches</strong> (1, 2, 3…): cierra esa jornada y, si ponés 2+, agrega días de estadía al itinerario.</li>
-            <li>El <strong>contador de días</strong> aparece junto a los km totales arriba, y en la pestaña <strong>Moto</strong> podés cargar la fecha de salida opcional para el Informe.</li>
-          </ul>
-        </div>
-        <div>
-          <div class="font-bold text-slate-900 dark:text-white mb-1">Paradas sugeridas y servicios</div>
-          <ul class="flex flex-col gap-1" style="padding-left:16px;list-style:disc;">
-            <li><strong>Paradas cada X km:</strong> mové la barra (400 km por defecto) para ver marcas sobre el trazado. Al tocar una marca podés hacer clic en <em>+ Parada</em> o <em>+ Dormir (1n)</em>.</li>
-            <li><strong>Servicios:</strong> consulta estaciones de servicio, gomerías y talleres cerca de la ruta en OpenStreetMap.</li>
-            <li><strong>Mapas:</strong> probá <em>Híbrido (Satélite + Rutas)</em>, <em>Topográfico</em>, <em>Relieve</em> u <em>Oscuro</em> desde el selector arriba del mapa.</li>
-          </ul>
-        </div>
-        <div>
-          <div class="font-bold text-slate-900 dark:text-white mb-1">Guardar y compartir</div>
-          <ul class="flex flex-col gap-1" style="padding-left:16px;list-style:disc;">
-            <li><strong>Compartir:</strong> genera un link (y acceso directo a WhatsApp) con toda tu ruta, notas y noches. Si alguien abre tu link, su ruta anterior se resguarda sola en <strong>Rutas</strong>.</li>
-            <li><strong>Maps:</strong> divide recorridos largos en tramos conectados para que Google Maps no pierda paradas en el celular.</li>
-            <li><strong>Informe / GPX / .JSON:</strong> generá una hoja de ruta día por día en PDF o HTML con mapa real, o exportá el track completo en GPX.</li>
-          </ul>
+        <div class="help-cols">
+          <div class="help-card">
+            <div class="font-bold text-slate-900 dark:text-white mb-1">Armar, desviar y editar</div>
+            <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
+              <li><strong>Agregar:</strong> buscá arriba o tocá el mapa (si cae entre dos puntos se inserta solo).</li>
+              <li><strong>Desviar:</strong> arrastrá la <strong>línea naranja</strong> con el mouse o el dedo.</li>
+              <li><strong>Reordenar:</strong> arrastrá el tirador <strong>⋮⋮</strong> o usá ▲ / ▼.</li>
+              <li><strong>Renombrar:</strong> tocá directo el <strong>nombre</strong> en la lista + Enter.</li>
+            </ul>
+          </div>
+          <div class="help-card">
+            <div class="font-bold text-slate-900 dark:text-white mb-1">Días est. y alojamientos</div>
+            <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
+              <li>La tarjeta superior <strong>Días est.</strong> cuenta los días según tus puntos <strong>Noche / Dormir</strong> y cantidad de noches.</li>
+              <li>En <strong>Editar → Noche</strong>, usá <strong>Sugerir alojamientos</strong> (filtros por tipo y radio, <strong>+ Nota</strong>) o abrí <strong>Maps / Booking</strong> con tus fechas.</li>
+              <li>En la pestaña <strong>Moto</strong> cargás la fecha de salida opcional para el Informe.</li>
+            </ul>
+          </div>
+          <div class="help-card">
+            <div class="font-bold text-slate-900 dark:text-white mb-1">Paradas, servicios y mapas</div>
+            <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
+              <li><strong>Paradas cada X km:</strong> barra deslizante (400 km por defecto) con accesos <em>+ Parada</em> o <em>+ Dormir (1n)</em>.</li>
+              <li><strong>Servicios:</strong> busca nafta, gomerías y talleres cercanos en OpenStreetMap.</li>
+              <li><strong>Capas:</strong> alterná <em>Híbrido</em>, <em>Topográfico</em>, <em>Relieve</em> u <em>Oscuro</em> arriba del mapa.</li>
+            </ul>
+          </div>
+          <div class="help-card">
+            <div class="font-bold text-slate-900 dark:text-white mb-1">Guardar y compartir</div>
+            <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
+              <li><strong>Compartir:</strong> link (y WhatsApp) con ruta, notas y noches; resguarda la ruta previa en <strong>Rutas</strong>.</li>
+              <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
+              <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día en PDF/HTML o track GPX completo.</li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
