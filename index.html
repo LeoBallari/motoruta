@@ -2993,8 +2993,69 @@ ${trkPoints}
       requestAnimationFrame(initReportMap);
     }
 
+    function buildFallbackRouteSvg(routeCoords, waypoints) {
+      const pts = [];
+      (routeCoords || []).forEach(c => {
+        if (Array.isArray(c) && isFinite(c[0]) && isFinite(c[1])) pts.push([c[0], c[1]]);
+      });
+      (waypoints || []).forEach(w => {
+        if (isFinite(w.lat) && isFinite(w.lng)) pts.push([w.lat, w.lng]);
+      });
+      if (pts.length === 0) return '';
+
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      pts.forEach(([lat, lng]) => {
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+      });
+      const W = 800, H = 320, PAD = 34;
+      const midLatRad = ((minLat + maxLat) * 0.5) * (Math.PI / 180);
+      const cosLat = Math.max(0.2, Math.cos(midLatRad));
+      const spanLng = Math.max(0.01, (maxLng - minLng) * cosLat);
+      const spanLat = Math.max(0.01, maxLat - minLat);
+      const scale = Math.min((W - PAD * 2) / spanLng, (H - PAD * 2) / spanLat);
+      const offX = (W - spanLng * scale) * 0.5;
+      const offY = (H - spanLat * scale) * 0.5;
+      const proj = (lat, lng) => [
+        offX + (lng - minLng) * cosLat * scale,
+        H - (offY + (lat - minLat) * scale)
+      ];
+
+      const pathCoords = (routeCoords && routeCoords.length > 1)
+        ? routeCoords
+        : waypoints.map(w => [w.lat, w.lng]);
+      const polyPts = pathCoords.map(([lat, lng]) => {
+        const [x, y] = proj(lat, lng);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+
+      const pinsSvg = (waypoints || []).map((w, idx) => {
+        const [x, y] = proj(w.lat, w.lng);
+        const col = (WP_TYPES[w.type] || WP_TYPES.paso).color;
+        const showLbl = waypoints.length <= 12 || idx === 0 || idx === waypoints.length - 1;
+        const lbl = showLbl
+          ? `<text x="${x.toFixed(1)}" y="${(y - 13).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a" stroke="#ffffff" stroke-width="2.5" paint-order="stroke">${escapeHtml(cityOnly(w.name))}</text>`
+          : '';
+        return `${lbl}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9.5" fill="${col}" stroke="#ffffff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">${idx + 1}</text>`;
+      }).join('');
+
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" style="display:block;background:#f1f5f9;">
+        <defs><pattern id="mg" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#e2e8f0" stroke-width="1"/></pattern></defs>
+        <rect width="${W}" height="${H}" fill="url(#mg)"/>
+        <polyline points="${polyPts}" fill="none" stroke="#ea580c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        ${pinsSvg}
+        <text x="12" y="${H - 10}" font-size="10" font-weight="600" fill="#475569">Vista previa offline del trazado • Abrilo en el navegador con internet para ver el mapa interactivo</text>
+      </svg>`;
+    }
+
     function downloadStandaloneReportHtml() {
-      const inner = buildReportInnerHtml(true);
+      const fallbackSvg = buildFallbackRouteSvg(state.routeCoords, state.waypoints);
+      const inner = buildReportInnerHtml(true).replace(
+        '<div id="reportMap" style="width:100%;height:320px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;margin-bottom:18px;background:#e2e8f0;"></div>',
+        `<div id="reportMap" style="width:100%;height:320px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;margin-bottom:18px;background:#e2e8f0;">${fallbackSvg}</div>`
+      );
       const mapDataJson = JSON.stringify({
         tileUrls: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).urls,
         maxNativeZoom: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).maxZoom,
@@ -3027,29 +3088,37 @@ ${trkPoints}
   <script>
     (function(){
       var d = ${mapDataJson};
-      var m = L.map('reportMap');
-      d.tileUrls.forEach(function(u, i){
-        L.tileLayer(u, { maxZoom: 19, maxNativeZoom: d.maxNativeZoom, opacity: i === 0 ? 1 : 0.95, attribution: i === 0 ? 'Tiles © Esri / ArcGIS' : '' }).addTo(m);
-      });
-      if (d.routeCoords && d.routeCoords.length > 1) {
-        var line = L.polyline(d.routeCoords, { color: '#ea580c', weight: 5, opacity: 0.95, dashArray: d.osrmOk ? null : '8 6' }).addTo(m);
-        m.fitBounds(line.getBounds(), { padding: [26, 26] });
-      }
-      d.waypoints.forEach(function(wp){
-        var ic = L.divIcon({
-          className: '',
-          html: '<div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:' + wp.color + ';color:#fff;font-weight:700;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">' + wp.idx + '</div>',
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
+      var el = document.getElementById('reportMap');
+      if (!el || typeof L === 'undefined' || !d.tileUrls || !d.tileUrls.length) return;
+      try {
+        el.innerHTML = '';
+        var m = L.map('reportMap');
+        d.tileUrls.forEach(function(u, i){
+          L.tileLayer(u, { maxZoom: 19, maxNativeZoom: d.maxNativeZoom, zIndex: 1 + i, opacity: i === 0 ? 1 : 0.95, attribution: i === 0 ? 'Tiles © Esri / ArcGIS' : '' }).addTo(m);
         });
-        L.marker([wp.lat, wp.lng], { icon: ic }).bindPopup('<strong>' + wp.idx + '. ' + wp.name + '</strong>').addTo(m);
-      });
+        if (d.routeCoords && d.routeCoords.length > 1) {
+          var line = L.polyline(d.routeCoords, { color: '#ea580c', weight: 5, opacity: 0.95, dashArray: d.osrmOk ? null : '8 6' }).addTo(m);
+          m.fitBounds(line.getBounds(), { padding: [26, 26] });
+        } else if (d.waypoints && d.waypoints.length) {
+          m.fitBounds(L.latLngBounds(d.waypoints.map(function(w){ return [w.lat, w.lng]; })), { padding: [30, 30] });
+        }
+        d.waypoints.forEach(function(wp){
+          var ic = L.divIcon({
+            className: '',
+            html: '<div style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:' + wp.color + ';color:#fff;font-weight:700;font-size:11px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);">' + wp.idx + '</div>',
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          L.marker([wp.lat, wp.lng], { icon: ic }).bindPopup('<strong>' + wp.idx + '. ' + wp.name + '</strong>').addTo(m);
+        });
+        setTimeout(function(){ m.invalidateSize(); }, 180);
+      } catch (e) {}
     })();
   <\/script>
 </body>
 </html>`;
       downloadFile(`informe-${safeSlug(state.title)}.html`, html, 'text/html;charset=utf-8');
-      showToast('Informe HTML con mapa descargado', 'ok');
+      showToast('Informe HTML con mapa (y vista offline) descargado', 'ok');
     }
 
     // --- Event Binding ---
