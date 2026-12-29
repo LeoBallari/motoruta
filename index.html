@@ -1022,7 +1022,7 @@
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li><strong>Compartir / Copiar:</strong> copia título, km y link (también para WhatsApp); resguarda la previa en <strong>Rutas</strong>.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
-              <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día en PDF/HTML o track GPX completo.</li>
+              <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día en PDF/HTML (con mapa real embebido para WhatsApp) o track GPX.</li>
             </ul>
           </div>
         </div>
@@ -2847,9 +2847,29 @@ ${trkPoints}
       const today = new Date().toLocaleDateString('es-AR', { year: 'numeric', month: 'long', day: 'numeric' });
       const layerLabel = (TILE_LAYERS[state.activeLayer] && TILE_LAYERS[state.activeLayer].label) || 'ArcGIS Topográfico';
 
+      // Ensure cumulative km is always accurate even if legDistancesKm is stale or empty
+      const cumKmList = [];
+      let runningKm = 0;
+      for (let i = 0; i < state.waypoints.length; i++) {
+        if (i === 0) {
+          cumKmList.push(0);
+        } else if (typeof state.legDistancesKm[i] === 'number' && isFinite(state.legDistancesKm[i]) && state.legDistancesKm.length === state.waypoints.length) {
+          runningKm = state.legDistancesKm[i];
+          cumKmList.push(runningKm);
+        } else if (typeof state.legDistances[i - 1] === 'number' && isFinite(state.legDistances[i - 1])) {
+          runningKm += state.legDistances[i - 1];
+          cumKmList.push(runningKm);
+        } else {
+          const prev = state.waypoints[i - 1], cur = state.waypoints[i];
+          runningKm += haversineKm(prev.lat, prev.lng, cur.lat, cur.lng);
+          cumKmList.push(runningKm);
+        }
+      }
+
       const rows = state.waypoints.map((w, i) => {
         const meta = WP_TYPES[w.type] || WP_TYPES.paso;
-        const km = isFinite(state.legDistancesKm[i]) ? `${state.legDistancesKm[i].toFixed(1)} km` : '—';
+        const kmVal = cumKmList[i];
+        const km = (typeof kmVal === 'number' && isFinite(kmVal)) ? `${kmVal.toFixed(kmVal >= 100 ? 0 : 1)} km` : '—';
         const elev = (w.elev !== null && isFinite(w.elev)) ? `${Math.round(w.elev)} m` : '—';
         return `
           <tr>
@@ -2860,7 +2880,6 @@ ${trkPoints}
             <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${escapeHtml(w.name)}</td>
             <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;text-align:right;font-variant-numeric:tabular-nums;">${km}</td>
             <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;text-align:right;font-variant-numeric:tabular-nums;">${elev}</td>
-            <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-size:11px;color:#475569;font-variant-numeric:tabular-nums;">${w.lat.toFixed(4)}, ${w.lng.toFixed(4)}</td>
             <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#334155;">${escapeHtml(w.note || '—')}</td>
           </tr>`;
       }).join('');
@@ -2919,7 +2938,6 @@ ${trkPoints}
                   <th style="padding:7px 9px;">Lugar</th>
                   <th style="padding:7px 9px;text-align:right;">Km acum.</th>
                   <th style="padding:7px 9px;text-align:right;">Altitud</th>
-                  <th style="padding:7px 9px;">Coordenadas</th>
                   <th style="padding:7px 9px;">Notas</th>
                 </tr>
               </thead>
@@ -2993,7 +3011,17 @@ ${trkPoints}
       requestAnimationFrame(initReportMap);
     }
 
-    function buildFallbackRouteSvg(routeCoords, waypoints) {
+    function mercatorLngToX(lng, z) {
+      return ((lng + 180) / 360) * 256 * Math.pow(2, z);
+    }
+
+    function mercatorLatToY(lat, z) {
+      const clamped = Math.max(-85.0511, Math.min(85.0511, lat));
+      const rad = clamped * (Math.PI / 180);
+      return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * 256 * Math.pow(2, z);
+    }
+
+    function computeMercatorViewport(routeCoords, waypoints, W, H, PAD, maxZoom) {
       const pts = [];
       (routeCoords || []).forEach(c => {
         if (Array.isArray(c) && isFinite(c[0]) && isFinite(c[1])) pts.push([c[0], c[1]]);
@@ -3001,7 +3029,7 @@ ${trkPoints}
       (waypoints || []).forEach(w => {
         if (isFinite(w.lat) && isFinite(w.lng)) pts.push([w.lat, w.lng]);
       });
-      if (pts.length === 0) return '';
+      if (!pts.length) return null;
 
       let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
       pts.forEach(([lat, lng]) => {
@@ -3010,17 +3038,95 @@ ${trkPoints}
         if (lng < minLng) minLng = lng;
         if (lng > maxLng) maxLng = lng;
       });
+      const zCap = Math.min(maxZoom || 16, 15);
+      let z = zCap;
+      for (; z >= 2; z--) {
+        const spanX = Math.abs(mercatorLngToX(maxLng, z) - mercatorLngToX(minLng, z));
+        const spanY = Math.abs(mercatorLatToY(minLat, z) - mercatorLatToY(maxLat, z));
+        if (spanX <= (W - PAD * 2) && spanY <= (H - PAD * 2)) break;
+      }
+      z = Math.max(2, z);
+      const centerX = (mercatorLngToX(minLng, z) + mercatorLngToX(maxLng, z)) * 0.5;
+      const centerY = (mercatorLatToY(minLat, z) + mercatorLatToY(maxLat, z)) * 0.5;
+      const originX = centerX - W * 0.5;
+      const originY = centerY - H * 0.5;
+      return { z, originX, originY, W, H };
+    }
+
+    function loadTileImage(url, timeoutMs = 4500) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        let done = false;
+        const finish = (val) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(val);
+        };
+        const timer = setTimeout(() => finish(null), timeoutMs);
+        img.crossOrigin = 'anonymous';
+        img.onload = () => finish(img);
+        img.onerror = () => finish(null);
+        img.src = url;
+      });
+    }
+
+    async function captureStaticMapSnapshot(routeCoords, waypoints, layerCfg, W = 800, H = 320, PAD = 34) {
+      const vp = computeMercatorViewport(routeCoords, waypoints, W, H, PAD, layerCfg && layerCfg.maxZoom);
+      if (!vp || !layerCfg || !Array.isArray(layerCfg.urls) || !layerCfg.urls.length) return { vp, dataUrl: '' };
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return { vp, dataUrl: '' };
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, W, H);
+
+      const nTiles = Math.pow(2, vp.z);
+      const txMin = Math.floor(vp.originX / 256);
+      const txMax = Math.floor((vp.originX + W) / 256);
+      const tyMin = Math.max(0, Math.floor(vp.originY / 256));
+      const tyMax = Math.min(nTiles - 1, Math.floor((vp.originY + H) / 256));
+
+      // Safety cap to keep export quick & light
+      if ((txMax - txMin + 1) * (tyMax - tyMin + 1) > 24) return { vp, dataUrl: '' };
+
+      let baseLoaded = 0;
+      for (let li = 0; li < layerCfg.urls.length; li++) {
+        const tpl = layerCfg.urls[li];
+        const jobs = [];
+        for (let tx = txMin; tx <= txMax; tx++) {
+          for (let ty = tyMin; ty <= tyMax; ty++) {
+            const wrappedTx = ((tx % nTiles) + nTiles) % nTiles;
+            const url = tpl.replace('{z}', String(vp.z)).replace('{y}', String(ty)).replace('{x}', String(wrappedTx));
+            jobs.push(loadTileImage(url).then(img => ({ img, tx, ty })));
+          }
+        }
+        const results = await Promise.all(jobs);
+        results.forEach(({ img, tx, ty }) => {
+          if (!img) return;
+          if (li === 0) baseLoaded++;
+          ctx.drawImage(img, Math.round(tx * 256 - vp.originX), Math.round(ty * 256 - vp.originY), 256, 256);
+        });
+      }
+
+      if (baseLoaded === 0) return { vp, dataUrl: '' };
+      try {
+        return { vp, dataUrl: canvas.toDataURL('image/jpeg', 0.84) };
+      } catch (err) {
+        return { vp, dataUrl: '' };
+      }
+    }
+
+    function buildFallbackRouteSvg(routeCoords, waypoints, vpOverride, bgDataUrl) {
       const W = 800, H = 320, PAD = 34;
-      const midLatRad = ((minLat + maxLat) * 0.5) * (Math.PI / 180);
-      const cosLat = Math.max(0.2, Math.cos(midLatRad));
-      const spanLng = Math.max(0.01, (maxLng - minLng) * cosLat);
-      const spanLat = Math.max(0.01, maxLat - minLat);
-      const scale = Math.min((W - PAD * 2) / spanLng, (H - PAD * 2) / spanLat);
-      const offX = (W - spanLng * scale) * 0.5;
-      const offY = (H - spanLat * scale) * 0.5;
+      const vp = vpOverride || computeMercatorViewport(routeCoords, waypoints, W, H, PAD, 15);
+      if (!vp) return '';
+
       const proj = (lat, lng) => [
-        offX + (lng - minLng) * cosLat * scale,
-        H - (offY + (lat - minLat) * scale)
+        mercatorLngToX(lng, vp.z) - vp.originX,
+        mercatorLatToY(lat, vp.z) - vp.originY
       ];
 
       const pathCoords = (routeCoords && routeCoords.length > 1)
@@ -3036,29 +3142,44 @@ ${trkPoints}
         const col = (WP_TYPES[w.type] || WP_TYPES.paso).color;
         const showLbl = waypoints.length <= 12 || idx === 0 || idx === waypoints.length - 1;
         const lbl = showLbl
-          ? `<text x="${x.toFixed(1)}" y="${(y - 13).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a" stroke="#ffffff" stroke-width="2.5" paint-order="stroke">${escapeHtml(cityOnly(w.name))}</text>`
+          ? `<text x="${x.toFixed(1)}" y="${(y - 13).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a" stroke="#ffffff" stroke-width="3" paint-order="stroke">${escapeHtml(cityOnly(w.name))}</text>`
           : '';
         return `${lbl}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9.5" fill="${col}" stroke="#ffffff" stroke-width="2"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">${idx + 1}</text>`;
       }).join('');
 
+      const bgEl = bgDataUrl
+        ? `<image href="${bgDataUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>`
+        : `<defs><pattern id="mg" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#e2e8f0" stroke-width="1"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#mg)"/>`;
+
+      const footTxt = bgDataUrl
+        ? 'Mapa offline embebido • Abrilo en navegador con internet para zoom interactivo'
+        : 'Vista previa offline del trazado • Abrilo en el navegador con internet para ver el mapa interactivo';
+
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" style="display:block;background:#f1f5f9;">
-        <defs><pattern id="mg" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M 40 0 L 0 0 0 40" fill="none" stroke="#e2e8f0" stroke-width="1"/></pattern></defs>
-        <rect width="${W}" height="${H}" fill="url(#mg)"/>
+        ${bgEl}
+        <polyline points="${polyPts}" fill="none" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
         <polyline points="${polyPts}" fill="none" stroke="#ea580c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
         ${pinsSvg}
-        <text x="12" y="${H - 10}" font-size="10" font-weight="600" fill="#475569">Vista previa offline del trazado • Abrilo en el navegador con internet para ver el mapa interactivo</text>
+        <rect x="8" y="${H - 24}" width="445" height="18" rx="4" fill="#ffffff" opacity="0.82"/>
+        <text x="14" y="${H - 11.5}" font-size="10" font-weight="600" fill="#334155">${footTxt}</text>
       </svg>`;
     }
 
-    function downloadStandaloneReportHtml() {
-      const fallbackSvg = buildFallbackRouteSvg(state.routeCoords, state.waypoints);
+    async function downloadStandaloneReportHtml() {
+      const layerCfg = TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo;
+      showToast('Generando informe con mapa embebido…', 'info');
+      let snap = { vp: null, dataUrl: '' };
+      try {
+        snap = await captureStaticMapSnapshot(state.routeCoords, state.waypoints, layerCfg, 800, 320, 34);
+      } catch (e) {}
+      const fallbackSvg = buildFallbackRouteSvg(state.routeCoords, state.waypoints, snap.vp, snap.dataUrl);
       const inner = buildReportInnerHtml(true).replace(
         '<div id="reportMap" style="width:100%;height:320px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;margin-bottom:18px;background:#e2e8f0;"></div>',
         `<div id="reportMap" style="width:100%;height:320px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;margin-bottom:18px;background:#e2e8f0;">${fallbackSvg}</div>`
       );
       const mapDataJson = JSON.stringify({
-        tileUrls: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).urls,
-        maxNativeZoom: (TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo).maxZoom,
+        tileUrls: layerCfg.urls,
+        maxNativeZoom: layerCfg.maxZoom,
         routeCoords: state.routeCoords,
         osrmOk: state.osrmOk,
         waypoints: state.waypoints.map((w, idx) => ({
@@ -3118,7 +3239,7 @@ ${trkPoints}
 </body>
 </html>`;
       downloadFile(`informe-${safeSlug(state.title)}.html`, html, 'text/html;charset=utf-8');
-      showToast('Informe HTML con mapa (y vista offline) descargado', 'ok');
+      showToast(snap.dataUrl ? 'Informe HTML con mapa real embebido descargado' : 'Informe HTML con vista offline descargado', 'ok');
     }
 
     // --- Event Binding ---
