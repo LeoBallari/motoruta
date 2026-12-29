@@ -2317,11 +2317,11 @@
     const OSRM_BASE = 'https://router.project-osrm.org/route/v1/driving/';
     const OSRM_TIMEOUT_MS = 6000;
 
-    async function fetchWithTimeout(url, timeoutMs = OSRM_TIMEOUT_MS) {
+    async function fetchWithTimeout(url, timeoutMs = OSRM_TIMEOUT_MS, options = {}) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        return await fetch(url, { signal: controller.signal });
+        return await fetch(url, { ...options, signal: controller.signal });
       } finally {
         clearTimeout(timer);
       }
@@ -2943,6 +2943,8 @@
           body: JSON.stringify(payload)
         });
         if (!resp.ok) return null;
+        const saved = await resp.json().catch(() => null);
+        if (!saved || !Array.isArray(saved.w)) return null;
         return shortId;
       } catch (e) {
         return null;
