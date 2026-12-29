@@ -449,6 +449,26 @@
     html.dark .help-legend-item { background:rgba(30,41,59,0.75); border-color:#334155; }
     .help-dot { width:11px; height:11px; border-radius:9999px; flex-shrink:0; margin-top:2px; border:1.5px solid #fff; box-shadow:0 0 0 1px rgba(15,23,42,0.2); }
     html.dark .help-dot-destino { box-shadow:0 0 0 1px rgba(255,255,255,0.55); border-color:#475569; }
+    .cfg-dialog { max-width: 780px; max-height: calc(100vh - 24px); }
+    .cfg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+    @media (max-width: 639px) { .cfg-grid { grid-template-columns: 1fr; } }
+    .cfg-card { padding: 0.7rem 0.85rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; background: #fff; }
+    html.dark .cfg-card { background: #0f172a; border-color: #334155; }
+    .cfg-field { display: flex; flex-direction: column; gap: 0.2rem; }
+    .cfg-field label { font-size: 11px; font-weight: 600; color: #475569; }
+    html.dark .cfg-field label { color: #94a3b8; }
+    .cfg-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.35rem 0.55rem; font-size: 12.5px; background: #fff; color: #0f172a; }
+    html.dark .cfg-input { background: #1e293b; border-color: #475569; color: #f8fafc; }
+    .cfg-countries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
+    @media (max-width: 639px) { .cfg-countries { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .cfg-country-row { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; padding: 0.28rem 0.45rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 11.5px; }
+    html.dark .cfg-country-row { background: #1e293b; border-color: #334155; color: #e2e8f0; }
+    .cfg-country-row input { width: 64px; text-align: right; border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.15rem 0.35rem; font-size: 11.5px; background: #fff; color: #0f172a; font-variant-numeric: tabular-nums; }
+    html.dark .cfg-country-row input { background: #0f172a; border-color: #475569; color: #f8fafc; }
+    .cfg-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+    @media (max-width: 639px) { .cfg-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .cfg-kpi { padding: 0.5rem 0.65rem; border-radius: 0.65rem; background: #f8fafc; border: 1px solid #e2e8f0; }
+    html.dark .cfg-kpi { background: #1e293b; border-color: #334155; }
     .help-card { padding:0.55rem 0.65rem; border-radius:0.6rem; border:1px solid #e2e8f0; background:#fff; }
     .saved-routes-list { max-height: none; overflow-y: visible; }
     .map-touch-locked, .map-touch-locked * { touch-action: pan-y !important; }
@@ -556,6 +576,12 @@
           class="hidden items-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs sm:text-sm font-bold px-2.5 py-1.5 rounded-lg border border-amber-500/40 transition">
           <i data-lucide="smartphone" class="w-4 h-4"></i>
           <span>Instalar</span>
+        </button>
+
+        <button id="btnOpenConfig" type="button" title="Configuración de moto y presupuesto en USD"
+          class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-medium px-2.5 py-1.5 rounded-lg border border-slate-700 transition">
+          <i data-lucide="settings" class="w-4 h-4 text-amber-400"></i>
+          <span class="hidden sm:inline">Config</span>
         </button>
 
         <button id="btnOpenHelp" type="button" title="Ayuda rápida y trucos de MotoRuta"
@@ -1028,6 +1054,98 @@
     </div>
   </div>
 
+  <!-- Config & Budget Modal (USD) -->
+  <div id="configModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full cfg-dialog flex flex-col overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="settings" class="w-4 h-4 text-amber-400"></i>
+          <h3 class="font-bold text-sm">Configuración y presupuesto estimado (USD)</h3>
+        </div>
+        <button id="btnCloseConfig" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300" title="Cerrar (Esc)">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-3.5 flex flex-col gap-3 text-slate-700 dark:text-slate-200 overflow-y-auto">
+        <div id="cfgPreviewSummary" class="cfg-summary"></div>
+
+        <div class="cfg-grid">
+          <div class="cfg-card flex flex-col gap-2">
+            <div class="font-bold text-xs text-slate-900 dark:text-white">Moto y combustible (USD)</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="cfg-field">
+                <label for="cfgKmPerLiter">Consumo (km/L)</label>
+                <input id="cfgKmPerLiter" type="number" min="5" max="80" step="0.5" class="cfg-input" />
+              </div>
+              <div class="cfg-field">
+                <label for="cfgTankLiters">Tanque (litros)</label>
+                <input id="cfgTankLiters" type="number" min="3" max="50" step="0.5" class="cfg-input" />
+              </div>
+              <div class="cfg-field" style="grid-column:1 / -1;">
+                <label for="cfgDefaultFuelUsd">Precio combustible por defecto (USD/L)</label>
+                <input id="cfgDefaultFuelUsd" type="number" min="0" max="10" step="0.01" class="cfg-input" />
+              </div>
+            </div>
+            <div style="font-size:10.5px;color:#64748b;">Se usa cuando un país no está en la tabla o aún no se detectó.</div>
+          </div>
+
+          <div class="cfg-card flex flex-col gap-2">
+            <div class="font-bold text-xs text-slate-900 dark:text-white">Gastos diarios y de viaje (USD)</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="cfg-field">
+                <label for="cfgLodgingUsd">Alojamiento / noche</label>
+                <input id="cfgLodgingUsd" type="number" min="0" max="2000" step="1" class="cfg-input" />
+              </div>
+              <div class="cfg-field">
+                <label for="cfgTravelers">Viajeros (comidas/ocio)</label>
+                <input id="cfgTravelers" type="number" min="1" max="12" step="1" class="cfg-input" />
+              </div>
+              <div class="cfg-field">
+                <label for="cfgMealPriceUsd">Precio por comida</label>
+                <input id="cfgMealPriceUsd" type="number" min="0" max="200" step="1" class="cfg-input" />
+              </div>
+              <div class="cfg-field">
+                <label for="cfgMealsPerDay">Comidas por día</label>
+                <input id="cfgMealsPerDay" type="number" min="0" max="6" step="1" class="cfg-input" />
+              </div>
+              <div class="cfg-field">
+                <label for="cfgLeisureUsd">Ocio / varios por día</label>
+                <input id="cfgLeisureUsd" type="number" min="0" max="1000" step="1" class="cfg-input" />
+              </div>
+              <div class="cfg-field">
+                <label for="cfgTollsUsd">Peajes / entradas / día</label>
+                <input id="cfgTollsUsd" type="number" min="0" max="500" step="1" class="cfg-input" />
+              </div>
+              <div class="cfg-field" style="grid-column:1 / -1;">
+                <label for="cfgContingencyPct">Fondo de imprevistos (%)</label>
+                <input id="cfgContingencyPct" type="number" min="0" max="100" step="1" class="cfg-input" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cfg-card flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <div class="font-bold text-xs text-slate-900 dark:text-white">Precios de nafta por país (USD/L)</div>
+              <div style="font-size:10.5px;color:#64748b;">Referencia inicial nov–dic 2026 (GlobalPetrolPrices). Editables libremente.</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnDetectCountries" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:border-sky-700 dark:text-sky-200 transition">Detectar países</button>
+              <button id="btnResetFuelPrices" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-200 transition">Restablecer</button>
+            </div>
+          </div>
+          <div id="cfgCountriesGrid" class="cfg-countries"></div>
+          <div id="cfgDetectStatus" style="font-size:10.5px;color:#64748b;"></div>
+        </div>
+      </div>
+      <div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-2 flex-wrap">
+        <span style="font-size:11px;color:#64748b;">Se guarda en este dispositivo y se incluye en el Informe HTML.</span>
+        <button id="btnDoneConfig" type="button" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs px-4 py-1.5 rounded-lg transition">Guardar y cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Quick Help Modal -->
   <div id="helpModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full help-dialog flex flex-col overflow-hidden">
@@ -1088,7 +1206,8 @@
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li><strong>Compartir / Copiar:</strong> genera link ultracorto (<code>?id=...</code> si Firebase está activo) o comprimido (<code>?r=z...</code>) con título y km para WhatsApp; resguarda la previa en <strong>Rutas</strong>.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
-              <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día en PDF/HTML (con mapa real embebido para WhatsApp) o track GPX.</li>
+              <li><strong>Config (USD):</strong> configurá consumo (<code>km/L</code>), tanque, alojamiento, comidas, ocio, peajes, imprevistos y nafta por país (USD/L).</li>
+              <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día, gastos estimados en USD (combustible por país) y mapa real embebido para WhatsApp.</li>
             </ul>
           </div>
         </div>
@@ -1134,6 +1253,7 @@
           const a = (await resp.json()).address || {};
           const city = a.city || a.town || a.village || a.hamlet || a.municipality || a.county;
           // No pisar un renombre ni un punto que se movió mientras se consultaba
+          if (a.country_code && keyOf(wp) === key) wp.countryCode = String(a.country_code).toUpperCase();
           if (city && AUTO_NAME.test(wp.name) && keyOf(wp) === key) {
             wp.name = city.replace(/^(Municipio|Comuna) de /, '');
             wp.autoCity = true;
@@ -1176,12 +1296,71 @@
     const STORAGE_KEY = 'motoruta_state_v2';
     const LIBRARY_KEY = 'motoruta_library_v1';
     const THEME_KEY = 'motoruta_theme';
+    const BUDGET_KEY = 'motoruta_budget_v1';
+    const DEFAULT_FUEL_PRICES_USD = {
+      AR: { name: 'Argentina', price: 1.43 },
+      BR: { name: 'Brasil', price: 1.25 },
+      UY: { name: 'Uruguay', price: 2.24 },
+      CL: { name: 'Chile', price: 1.60 },
+      PY: { name: 'Paraguay', price: 1.21 },
+      BO: { name: 'Bolivia', price: 0.59 },
+      PE: { name: 'Perú', price: 1.70 },
+      EC: { name: 'Ecuador', price: 0.83 },
+      CO: { name: 'Colombia', price: 1.28 }
+    };
+    const countryGeoCache = new Map();
+
+    function createDefaultBudget() {
+      const fuelPrices = {};
+      Object.keys(DEFAULT_FUEL_PRICES_USD).forEach(code => {
+        fuelPrices[code] = DEFAULT_FUEL_PRICES_USD[code].price;
+      });
+      return {
+        defaultFuelPriceUsd: 1.45,
+        lodgingPerNightUsd: 45,
+        mealPriceUsd: 12,
+        mealsPerDay: 2,
+        leisurePerDayUsd: 15,
+        tollsPerDayUsd: 5,
+        contingencyPct: 10,
+        travelers: 1,
+        fuelPrices
+      };
+    }
+
+    function normalizeBudget(raw) {
+      const def = createDefaultBudget();
+      if (!raw || typeof raw !== 'object') return def;
+      const num = (v, fallback, min = 0, max = 100000) => {
+        const n = Number(v);
+        return (isFinite(n) && n >= min && n <= max) ? n : fallback;
+      };
+      const fuelPrices = { ...def.fuelPrices };
+      if (raw.fuelPrices && typeof raw.fuelPrices === 'object') {
+        Object.keys(def.fuelPrices).forEach(code => {
+          const n = Number(raw.fuelPrices[code]);
+          if (isFinite(n) && n >= 0 && n <= 20) fuelPrices[code] = n;
+        });
+      }
+      return {
+        defaultFuelPriceUsd: num(raw.defaultFuelPriceUsd, def.defaultFuelPriceUsd, 0, 20),
+        lodgingPerNightUsd: num(raw.lodgingPerNightUsd, def.lodgingPerNightUsd, 0, 5000),
+        mealPriceUsd: num(raw.mealPriceUsd, def.mealPriceUsd, 0, 500),
+        mealsPerDay: Math.round(num(raw.mealsPerDay, def.mealsPerDay, 0, 8)),
+        leisurePerDayUsd: num(raw.leisurePerDayUsd, def.leisurePerDayUsd, 0, 2000),
+        tollsPerDayUsd: num(raw.tollsPerDayUsd, def.tollsPerDayUsd, 0, 1000),
+        contingencyPct: num(raw.contingencyPct, def.contingencyPct, 0, 100),
+        travelers: Math.round(num(raw.travelers, def.travelers, 1, 20)),
+        fuelPrices
+      };
+    }
 
     let state = {
       title: 'Mi recorrido en moto',
       notes: '',
       waypoints: [],
       moto: { avgSpeedKmh: 85, kmPerLiter: 22, tankLiters: 14 },
+      budget: createDefaultBudget(),
       activeLayer: 'topo',
       routeCoords: [],
       legGeometries: [],
@@ -1269,7 +1448,13 @@
           activeLayer: state.activeLayer,
           stopIntervalKm: state.stopIntervalKm,
           showStops: state.showStops,
-          tripStartDate: state.tripStartDate || ''
+          tripStartDate: state.tripStartDate || '',
+          budget: state.budget
+        }));
+        localStorage.setItem(BUDGET_KEY, JSON.stringify({
+          kmPerLiter: state.moto.kmPerLiter,
+          tankLiters: state.moto.tankLiters,
+          budget: state.budget
         }));
       } catch (e) {}
     }
@@ -1292,6 +1477,16 @@
             state.moto.kmPerLiter = Math.max(5, Number(parsed.moto.kmPerLiter) || 22);
             state.moto.tankLiters = Math.max(3, Number(parsed.moto.tankLiters) || 14);
           }
+          if (parsed.budget) state.budget = normalizeBudget(parsed.budget);
+        }
+      } catch (e) {}
+      try {
+        const bRaw = localStorage.getItem(BUDGET_KEY);
+        if (bRaw) {
+          const bp = JSON.parse(bRaw);
+          if (bp && bp.budget) state.budget = normalizeBudget(bp.budget);
+          if (bp && isFinite(Number(bp.kmPerLiter)) && Number(bp.kmPerLiter) >= 5) state.moto.kmPerLiter = Number(bp.kmPerLiter);
+          if (bp && isFinite(Number(bp.tankLiters)) && Number(bp.tankLiters) >= 3) state.moto.tankLiters = Number(bp.tankLiters);
         }
       } catch (e) {}
     }
@@ -3216,13 +3411,15 @@ ${trkPoints}
             <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:11px;font-size:12px;">
               <div style="font-weight:700;color:#92400e;margin-bottom:4px;">Configuración de la moto</div>
               <div>Velocidad crucero: <strong>${state.moto.avgSpeedKmh} km/h</strong></div>
-
+              <div>Consumo estimado: <strong>${state.moto.kmPerLiter} km/L</strong> • Tanque: <strong>${state.moto.tankLiters} L</strong></div>
             </div>
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:11px;font-size:12px;">
               <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">Notas generales del recorrido</div>
               <div style="color:#334155;white-space:pre-line;">${escapeHtml(state.notes || 'Sin notas adicionales.')}</div>
             </div>
           </div>
+
+          ${buildBudgetReportHtml()}
 
           <div style="margin-top:18px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
             <span><strong>MotoRuta</strong> — Creado por <strong>${AUTHOR_NAME}</strong></span>
@@ -3276,6 +3473,12 @@ ${trkPoints}
       modal.classList.add('flex');
       document.body.classList.add('report-open');
       requestAnimationFrame(initReportMap);
+      ensureWaypointCountries().then(changed => {
+        if (changed && !modal.classList.contains('hidden')) {
+          document.getElementById('reportPrintable').innerHTML = buildReportInnerHtml(true);
+          requestAnimationFrame(initReportMap);
+        }
+      });
     }
 
     function mercatorLngToX(lng, z) {
@@ -3435,6 +3638,7 @@ ${trkPoints}
     async function downloadStandaloneReportHtml() {
       const layerCfg = TILE_LAYERS[state.activeLayer] || TILE_LAYERS.topo;
       showToast('Generando informe con mapa embebido…', 'info');
+      try { await ensureWaypointCountries(); } catch (e) {}
       let snap = { vp: null, dataUrl: '' };
       try {
         snap = await captureStaticMapSnapshot(state.routeCoords, state.waypoints, layerCfg, 800, 320, 34);
@@ -4662,6 +4866,319 @@ ${trkPoints}
       }).addTo(map);
       if (isTap && navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
     }
+
+    // --- Presupuesto estimado en USD y combustible por país ---
+    function formatUsd(val) {
+      const n = Number(val) || 0;
+      return 'USD ' + n.toLocaleString('es-AR', { minimumFractionDigits: n < 10 ? 2 : 0, maximumFractionDigits: n < 10 ? 2 : 0 });
+    }
+
+    function countryNameFromCode(code) {
+      if (!code || code === 'DEFAULT') return 'Predeterminado / sin detectar';
+      if (DEFAULT_FUEL_PRICES_USD[code]) return DEFAULT_FUEL_PRICES_USD[code].name;
+      return code;
+    }
+
+    let countryDetectBusy = false;
+    async function ensureWaypointCountries(onProgress) {
+      if (countryDetectBusy) return false;
+      const missing = state.waypoints.filter(w => !w.countryCode && isFinite(w.lat) && isFinite(w.lng));
+      if (missing.length === 0) return false;
+      countryDetectBusy = true;
+      let changed = false;
+      let done = 0;
+      try {
+        for (const wp of missing) {
+          const cacheKey = `${wp.lat.toFixed(1)},${wp.lng.toFixed(1)}`;
+          if (countryGeoCache.has(cacheKey)) {
+            wp.countryCode = countryGeoCache.get(cacheKey);
+            changed = true;
+            done++;
+            if (onProgress) onProgress(done, missing.length);
+            continue;
+          }
+          try {
+            const resp = await fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=3&accept-language=es&lat=${wp.lat}&lon=${wp.lng}`);
+            const data = await resp.json();
+            const cc = (data && data.address && data.address.country_code) ? String(data.address.country_code).toUpperCase() : '';
+            if (cc) {
+              countryGeoCache.set(cacheKey, cc);
+              wp.countryCode = cc;
+              changed = true;
+            }
+          } catch (e) {}
+          done++;
+          if (onProgress) onProgress(done, missing.length);
+          if (done < missing.length) await new Promise(r => setTimeout(r, 950));
+        }
+        if (changed) saveState();
+      } finally {
+        countryDetectBusy = false;
+      }
+      return changed;
+    }
+
+    function computeTripBudget() {
+      const b = normalizeBudget(state.budget);
+      const kmPerL = Math.max(5, Number(state.moto.kmPerLiter) || 22);
+      const tankL = Math.max(3, Number(state.moto.tankLiters) || 14);
+      const itin = (typeof computeItinerary === 'function') ? computeItinerary() : { totalDays: 0, totalNights: 0 };
+      const days = state.waypoints.length >= 2 ? Math.max(1, itin.totalDays || 1) : 0;
+      const nights = state.waypoints.length >= 2 ? Math.max(0, itin.totalNights || 0) : 0;
+
+      const byCountry = new Map();
+      const addKm = (code, km) => {
+        if (!km || km <= 0) return;
+        const key = (code && DEFAULT_FUEL_PRICES_USD[code]) ? code : 'DEFAULT';
+        byCountry.set(key, (byCountry.get(key) || 0) + km);
+      };
+
+      for (let i = 0; i < state.waypoints.length - 1; i++) {
+        const a = state.waypoints[i], c = state.waypoints[i + 1];
+        const legKm = (isFinite(state.legDistances[i]) && state.legDistances[i] > 0)
+          ? Number(state.legDistances[i])
+          : haversineKm(a.lat, a.lng, c.lat, c.lng);
+        const cA = (a.countryCode || '').toUpperCase();
+        const cB = (c.countryCode || '').toUpperCase();
+        if (cA && cB && cA !== cB) {
+          addKm(cA, legKm / 2);
+          addKm(cB, legKm / 2);
+        } else {
+          addKm(cA || cB || 'DEFAULT', legKm);
+        }
+      }
+
+      const fuelRows = [];
+      let totalKm = 0, totalLiters = 0, fuelTotalUsd = 0;
+      byCountry.forEach((km, code) => {
+        const liters = km / kmPerL;
+        const pricePerL = code !== 'DEFAULT'
+          ? Number(b.fuelPrices[code] ?? DEFAULT_FUEL_PRICES_USD[code].price)
+          : Number(b.defaultFuelPriceUsd);
+        const costUsd = liters * pricePerL;
+        totalKm += km;
+        totalLiters += liters;
+        fuelTotalUsd += costUsd;
+        fuelRows.push({ code, name: countryNameFromCode(code), km, liters, pricePerL, costUsd });
+      });
+      fuelRows.sort((x, y) => y.km - x.km);
+
+      const tanksCount = totalLiters / tankL;
+      const travelers = Math.max(1, b.travelers);
+      const lodgingTotalUsd = nights * b.lodgingPerNightUsd;
+      const mealsTotalUsd = days * b.mealsPerDay * b.mealPriceUsd * travelers;
+      const leisureTotalUsd = days * b.leisurePerDayUsd * travelers;
+      const tollsTotalUsd = days * b.tollsPerDayUsd;
+      const baseSubtotalUsd = fuelTotalUsd + lodgingTotalUsd + mealsTotalUsd + leisureTotalUsd + tollsTotalUsd;
+      const contingencyUsd = baseSubtotalUsd * (b.contingencyPct / 100);
+      const grandTotalUsd = baseSubtotalUsd + contingencyUsd;
+      const perDayUsd = days > 0 ? grandTotalUsd / days : 0;
+
+      return {
+        b, kmPerL, tankL, days, nights, travelers,
+        fuelRows, totalKm, totalLiters, tanksCount, fuelTotalUsd,
+        lodgingTotalUsd, mealsTotalUsd, leisureTotalUsd, tollsTotalUsd,
+        baseSubtotalUsd, contingencyUsd, grandTotalUsd, perDayUsd
+      };
+    }
+
+    function buildBudgetReportHtml() {
+      const tb = computeTripBudget();
+      if (tb.totalKm <= 0 && tb.days <= 0) return '';
+
+      const fuelRowsHtml = tb.fuelRows.map(r => `
+        <tr style="border-bottom:1px solid #e2e8f0;">
+          <td style="padding:6px 9px;font-weight:600;color:#0f172a;">${escapeHtml(r.name)}</td>
+          <td style="padding:6px 9px;text-align:right;color:#334155;">${Math.round(r.km)} km</td>
+          <td style="padding:6px 9px;text-align:right;color:#334155;">${r.liters.toFixed(1)} L</td>
+          <td style="padding:6px 9px;text-align:right;color:#475569;">USD ${r.pricePerL.toFixed(2)}/L</td>
+          <td style="padding:6px 9px;text-align:right;font-weight:700;color:#0f172a;">${formatUsd(r.costUsd)}</td>
+        </tr>`).join('');
+
+      const itemRows = [
+        { label: 'Combustible', base: `${tb.totalLiters.toFixed(1)} L (${tb.tanksCount.toFixed(1)} tanques aprox. a ${tb.kmPerL} km/L)`, val: tb.fuelTotalUsd },
+        { label: 'Alojamiento', base: `${tb.nights} ${tb.nights === 1 ? 'noche' : 'noches'} × USD ${tb.b.lodgingPerNightUsd}`, val: tb.lodgingTotalUsd },
+        { label: 'Comidas', base: `${tb.days} d × ${tb.b.mealsPerDay} comidas × USD ${tb.b.mealPriceUsd}${tb.travelers > 1 ? ` × ${tb.travelers} viajeros` : ''}`, val: tb.mealsTotalUsd },
+        { label: 'Ocio y gastos varios', base: `${tb.days} d × USD ${tb.b.leisurePerDayUsd}${tb.travelers > 1 ? ` × ${tb.travelers} viajeros` : ''}`, val: tb.leisureTotalUsd },
+        { label: 'Peajes / entradas', base: `${tb.days} d × USD ${tb.b.tollsPerDayUsd}`, val: tb.tollsTotalUsd }
+      ].filter(r => r.val > 0 || r.label === 'Combustible');
+
+      const summaryRowsHtml = itemRows.map(r => `
+        <tr style="border-bottom:1px solid #e2e8f0;">
+          <td style="padding:7px 9px;font-weight:600;color:#0f172a;">${r.label}</td>
+          <td style="padding:7px 9px;color:#475569;">${r.base}</td>
+          <td style="padding:7px 9px;text-align:right;font-weight:700;color:#0f172a;">${formatUsd(r.val)}</td>
+        </tr>`).join('');
+
+      const contingencyHtml = tb.b.contingencyPct > 0 ? `
+        <tr style="border-bottom:1px solid #e2e8f0;background:#fffbeb;">
+          <td style="padding:7px 9px;font-weight:600;color:#92400e;">Fondo de imprevistos</td>
+          <td style="padding:7px 9px;color:#92400e;">${tb.b.contingencyPct}% sobre subtotal (${formatUsd(tb.baseSubtotalUsd)})</td>
+          <td style="padding:7px 9px;text-align:right;font-weight:700;color:#92400e;">${formatUsd(tb.contingencyUsd)}</td>
+        </tr>` : '';
+
+      return `
+        <div style="margin-top:18px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;">
+          <div style="background:#0f172a;color:#fff;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:13.5px;font-weight:800;">Estimación de gastos del viaje (USD)</span>
+            <span style="font-size:11.5px;color:#fbbf24;font-weight:700;">Total: ${formatUsd(tb.grandTotalUsd)} • ~${formatUsd(tb.perDayUsd)}/día</span>
+          </div>
+          <div style="padding:12px;">
+            <div style="font-size:11.5px;font-weight:700;color:#334155;margin-bottom:5px;">Combustible estimado por país</div>
+            <div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:12px;">
+              <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
+                <thead>
+                  <tr style="background:#f1f5f9;color:#334155;text-align:left;">
+                    <th style="padding:6px 9px;">País</th>
+                    <th style="padding:6px 9px;text-align:right;">Distancia</th>
+                    <th style="padding:6px 9px;text-align:right;">Litros</th>
+                    <th style="padding:6px 9px;text-align:right;">Ref. USD/L</th>
+                    <th style="padding:6px 9px;text-align:right;">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>${fuelRowsHtml}</tbody>
+              </table>
+            </div>
+
+            <div style="font-size:11.5px;font-weight:700;color:#334155;margin-bottom:5px;">Resumen discriminado</div>
+            <div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">
+              <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                <thead>
+                  <tr style="background:#f1f5f9;color:#334155;text-align:left;">
+                    <th style="padding:7px 9px;">Rubro</th>
+                    <th style="padding:7px 9px;">Cálculo estimado</th>
+                    <th style="padding:7px 9px;text-align:right;">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${summaryRowsHtml}
+                  ${contingencyHtml}
+                  <tr style="background:#ecfdf5;">
+                    <td style="padding:9px;font-weight:800;color:#065f46;font-size:13px;" colspan="2">TOTAL ESTIMADO DEL VIAJE (${tb.days} ${tb.days === 1 ? 'día' : 'días'} • ${tb.nights} ${tb.nights === 1 ? 'noche' : 'noches'})</td>
+                    <td style="padding:9px;text-align:right;font-weight:900;color:#065f46;font-size:14px;">${formatUsd(tb.grandTotalUsd)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="margin-top:7px;font-size:10.5px;color:#64748b;">Valores en USD meramente estimativos. Precios de nafta referenciales (nov–dic 2026) — editables desde <strong>⚙ Config</strong> en MotoRuta.</div>
+          </div>
+        </div>`;
+    }
+
+    function renderConfigPreview() {
+      const box = document.getElementById('cfgPreviewSummary');
+      if (!box) return;
+      const tb = computeTripBudget();
+      box.innerHTML = `
+        <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Total estimado</div><div style="font-size:15px;font-weight:800;color:#059669;">${formatUsd(tb.grandTotalUsd)}</div></div>
+        <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Por día (${tb.days} d)</div><div style="font-size:15px;font-weight:800;">${formatUsd(tb.perDayUsd)}</div></div>
+        <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Combustible</div><div style="font-size:15px;font-weight:800;color:#ea580c;">${formatUsd(tb.fuelTotalUsd)}</div></div>
+        <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Litros / recargas</div><div style="font-size:13.5px;font-weight:800;">${tb.totalLiters.toFixed(0)} L • ${tb.tanksCount.toFixed(1)} tq</div></div>`;
+    }
+
+    function renderConfigCountriesGrid() {
+      const grid = document.getElementById('cfgCountriesGrid');
+      if (!grid) return;
+      grid.innerHTML = Object.entries(DEFAULT_FUEL_PRICES_USD).map(([code, meta]) => {
+        const val = Number(state.budget.fuelPrices[code] ?? meta.price).toFixed(2);
+        return `<label class="cfg-country-row"><span>${meta.name}</span><input type="number" min="0" max="20" step="0.01" data-fuel-cc="${code}" value="${val}" /></label>`;
+      }).join('');
+      grid.querySelectorAll('input[data-fuel-cc]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const cc = inp.getAttribute('data-fuel-cc');
+          const v = Number(inp.value);
+          if (isFinite(v) && v >= 0) {
+            state.budget.fuelPrices[cc] = v;
+            saveState();
+            renderConfigPreview();
+          }
+        });
+      });
+    }
+
+    function openConfigModal() {
+      document.getElementById('cfgKmPerLiter').value = state.moto.kmPerLiter;
+      document.getElementById('cfgTankLiters').value = state.moto.tankLiters;
+      document.getElementById('cfgDefaultFuelUsd').value = state.budget.defaultFuelPriceUsd;
+      document.getElementById('cfgLodgingUsd').value = state.budget.lodgingPerNightUsd;
+      document.getElementById('cfgTravelers').value = state.budget.travelers;
+      document.getElementById('cfgMealPriceUsd').value = state.budget.mealPriceUsd;
+      document.getElementById('cfgMealsPerDay').value = state.budget.mealsPerDay;
+      document.getElementById('cfgLeisureUsd').value = state.budget.leisurePerDayUsd;
+      document.getElementById('cfgTollsUsd').value = state.budget.tollsPerDayUsd;
+      document.getElementById('cfgContingencyPct').value = state.budget.contingencyPct;
+      document.getElementById('cfgDetectStatus').textContent = '';
+      renderConfigCountriesGrid();
+      renderConfigPreview();
+      const modal = document.getElementById('configModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeConfigModal() {
+      const modal = document.getElementById('configModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const btnOpen = document.getElementById('btnOpenConfig');
+      const btnClose = document.getElementById('btnCloseConfig');
+      const btnDone = document.getElementById('btnDoneConfig');
+      const modal = document.getElementById('configModal');
+      if (btnOpen) btnOpen.addEventListener('click', openConfigModal);
+      if (btnClose) btnClose.addEventListener('click', closeConfigModal);
+      if (btnDone) btnDone.addEventListener('click', () => { saveState(); closeConfigModal(); showToast('Configuración y presupuesto guardados', 'ok'); });
+      if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeConfigModal(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal && !modal.classList.contains('hidden')) closeConfigModal(); });
+
+      const bindNum = (id, apply) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          const v = Number(el.value);
+          if (isFinite(v)) { apply(v); saveState(); renderConfigPreview(); }
+        });
+      };
+      bindNum('cfgKmPerLiter', v => { if (v >= 5) state.moto.kmPerLiter = v; });
+      bindNum('cfgTankLiters', v => { if (v >= 3) state.moto.tankLiters = v; });
+      bindNum('cfgDefaultFuelUsd', v => { if (v >= 0) state.budget.defaultFuelPriceUsd = v; });
+      bindNum('cfgLodgingUsd', v => { if (v >= 0) state.budget.lodgingPerNightUsd = v; });
+      bindNum('cfgTravelers', v => { if (v >= 1) state.budget.travelers = Math.round(v); });
+      bindNum('cfgMealPriceUsd', v => { if (v >= 0) state.budget.mealPriceUsd = v; });
+      bindNum('cfgMealsPerDay', v => { if (v >= 0) state.budget.mealsPerDay = Math.round(v); });
+      bindNum('cfgLeisureUsd', v => { if (v >= 0) state.budget.leisurePerDayUsd = v; });
+      bindNum('cfgTollsUsd', v => { if (v >= 0) state.budget.tollsPerDayUsd = v; });
+      bindNum('cfgContingencyPct', v => { if (v >= 0 && v <= 100) state.budget.contingencyPct = v; });
+
+      const btnReset = document.getElementById('btnResetFuelPrices');
+      if (btnReset) btnReset.addEventListener('click', () => {
+        Object.keys(DEFAULT_FUEL_PRICES_USD).forEach(code => { state.budget.fuelPrices[code] = DEFAULT_FUEL_PRICES_USD[code].price; });
+        state.budget.defaultFuelPriceUsd = 1.45;
+        document.getElementById('cfgDefaultFuelUsd').value = 1.45;
+        saveState();
+        renderConfigCountriesGrid();
+        renderConfigPreview();
+        showToast('Precios de referencia restablecidos', 'info');
+      });
+
+      const btnDetect = document.getElementById('btnDetectCountries');
+      if (btnDetect) btnDetect.addEventListener('click', async () => {
+        const st = document.getElementById('cfgDetectStatus');
+        const missing = state.waypoints.filter(w => !w.countryCode).length;
+        if (state.waypoints.length === 0) { if (st) st.textContent = 'Agregá puntos en la ruta para detectar países.'; return; }
+        if (missing === 0) { if (st) st.textContent = 'Todos los puntos ya tienen país detectado.'; renderConfigPreview(); return; }
+        btnDetect.disabled = true;
+        if (st) st.textContent = `Detectando países (0/${missing})…`;
+        await ensureWaypointCountries((d, t) => { if (st) st.textContent = `Detectando países (${d}/${t})…`; });
+        btnDetect.disabled = false;
+        const found = [...new Set(state.waypoints.map(w => w.countryCode).filter(Boolean))].map(countryNameFromCode);
+        if (st) st.textContent = found.length ? `Países detectados: ${found.join(', ')}.` : 'No se pudieron detectar países ahora.';
+        renderConfigPreview();
+      });
+    });
 </script>
 </body>
 </html>
