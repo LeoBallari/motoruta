@@ -467,6 +467,57 @@
     .dir-chevron-wrap { pointer-events:none !important; }
     .dir-chevron-svg { display:block; filter:drop-shadow(0 1px 1.5px rgba(15,23,42,0.55)); }
     .dir-hover-wrap { pointer-events:none !important; }
+    .map-stage { position: relative; width: 100%; }
+    .map-loading-overlay {
+      position: absolute; inset: 0; z-index: 600;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 0.75rem;
+      background: rgba(248, 250, 252, 0.82);
+      backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+      opacity: 1; visibility: visible;
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+    html.dark .map-loading-overlay {
+      background: rgba(15, 23, 42, 0.84);
+    }
+    .map-loading-overlay.is-hidden {
+      opacity: 0; visibility: hidden; pointer-events: none;
+    }
+    .map-loader-card {
+      display: flex; flex-direction: column; align-items: center; gap: 0.6rem;
+      padding: 1.15rem 1.4rem;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.94);
+      border: 1px solid rgba(203, 213, 225, 0.9);
+      box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.22);
+      min-width: 196px; text-align: center;
+    }
+    html.dark .map-loader-card {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: rgba(71, 85, 105, 0.85);
+      box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.55);
+    }
+    .map-loader-ring-wrap { position: relative; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
+    .map-loader-svg { width: 72px; height: 72px; transform: rotate(-90deg); }
+    .map-loader-track { fill: none; stroke: #e2e8f0; stroke-width: 6; }
+    html.dark .map-loader-track { stroke: #334155; }
+    .map-loader-arc {
+      fill: none; stroke: #ea580c; stroke-width: 6; stroke-linecap: round;
+      stroke-dasharray: 175.93; stroke-dashoffset: 175.93;
+      transition: stroke-dashoffset 0.22s ease;
+    }
+    .map-loader-svg.indeterminate { animation: mapLoaderSpin 1.1s linear infinite; }
+    .map-loader-svg.indeterminate .map-loader-arc { stroke-dasharray: 52 124; stroke-dashoffset: 0; }
+    @keyframes mapLoaderSpin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+    .map-loader-pct {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 0.92rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums;
+    }
+    html.dark .map-loader-pct { color: #f8fafc; }
+    .map-loader-title { font-size: 0.86rem; font-weight: 700; color: #0f172a; line-height: 1.25; }
+    html.dark .map-loader-title { color: #f8fafc; }
+    .map-loader-sub { font-size: 0.72rem; font-weight: 500; color: #64748b; line-height: 1.25; }
+    html.dark .map-loader-sub { color: #94a3b8; }
     .dir-hover-pill {
       position:absolute; left:18px; top:-14px;
       background:#0f172a; color:#f8fafc;
@@ -749,7 +800,22 @@
             </select>
           </div>
         </div>
-        <div id="map" class="w-full h-[400px] sm:h-[520px] lg:h-[580px] relative z-10 transition-all"></div>
+        <div class="map-stage">
+          <div id="map" class="w-full h-[400px] sm:h-[520px] lg:h-[580px] relative z-10 transition-all"></div>
+          <div id="mapLoadingOverlay" class="map-loading-overlay is-hidden" role="status" aria-live="polite" aria-hidden="true">
+            <div class="map-loader-card">
+              <div class="map-loader-ring-wrap">
+                <svg id="mapLoaderSvg" class="map-loader-svg indeterminate" viewBox="0 0 72 72" aria-hidden="true">
+                  <circle class="map-loader-track" cx="36" cy="36" r="28"></circle>
+                  <circle id="mapLoaderArc" class="map-loader-arc" cx="36" cy="36" r="28"></circle>
+                </svg>
+                <span id="mapLoaderPct" class="map-loader-pct">…</span>
+              </div>
+              <div id="mapLoaderTitle" class="map-loader-title">Cargando ruta…</div>
+              <div id="mapLoaderSub" class="map-loader-sub">Preparando el mapa</div>
+            </div>
+          </div>
+        </div>
         <div class="tools-toolbar" aria-label="Servicios y paradas sugeridas">
           <button id="btnTogglePois" type="button" class="tool-chip" title="Buscar estaciones de servicio, gomerías y talleres cerca de la ruta">⛽ Servicios</button>
           <div class="stops-control">
@@ -1037,7 +1103,7 @@
     const AUTHOR_NAME = 'Leandro Ballari';
     // Opcional: pegá tu URL de Firebase Realtime Database para enlaces ultracortos (?id=abc1234)
     // Ejemplo: 'https://motoruta-xxxx-default-rtdb.firebaseio.com' (sin barra al final)
-    const FIREBASE_DB_URL = 'https://motoruta-links-default-rtdb.firebaseio.com/';
+    const FIREBASE_DB_URL = 'https://motoruta-links-default-rtdb.firebaseio.com';
 
     const WP_TYPES = {
       inicio:      { label: 'Inicio',      color: '#10b981' },
@@ -2215,10 +2281,52 @@
       };
     }
 
+    const MAP_LOADER_CIRC = 2 * Math.PI * 28; // ~175.93
+    let mapLoaderHideTimer = null;
+
+    function setMapLoader(visible, { pct = null, title = 'Cargando ruta…', sub = '' } = {}) {
+      const ov = document.getElementById('mapLoadingOverlay');
+      if (!ov) return;
+      if (mapLoaderHideTimer) { clearTimeout(mapLoaderHideTimer); mapLoaderHideTimer = null; }
+      if (!visible) {
+        ov.classList.add('is-hidden');
+        ov.setAttribute('aria-hidden', 'true');
+        return;
+      }
+      const svg = document.getElementById('mapLoaderSvg');
+      const arc = document.getElementById('mapLoaderArc');
+      const pctEl = document.getElementById('mapLoaderPct');
+      const titleEl = document.getElementById('mapLoaderTitle');
+      const subEl = document.getElementById('mapLoaderSub');
+      if (titleEl) titleEl.textContent = title;
+      if (subEl) subEl.textContent = sub;
+      if (pct === null || pct === undefined || !isFinite(pct)) {
+        if (svg) svg.classList.add('indeterminate');
+        if (pctEl) pctEl.textContent = '…';
+      } else {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        if (svg) svg.classList.remove('indeterminate');
+        if (arc) arc.style.strokeDashoffset = String(MAP_LOADER_CIRC * (1 - clamped / 100));
+        if (pctEl) pctEl.textContent = `${clamped}%`;
+      }
+      ov.classList.remove('is-hidden');
+      ov.setAttribute('aria-hidden', 'false');
+    }
+
+    function hideMapLoaderSmooth(delayMs = 180) {
+      if (mapLoaderHideTimer) clearTimeout(mapLoaderHideTimer);
+      mapLoaderHideTimer = setTimeout(() => {
+        setMapLoader(false);
+        mapLoaderHideTimer = null;
+      }, delayMs);
+    }
+
     async function recalculateRoute(fitAfter = false, opts = {}) {
       const myEpoch = ++routeEpoch;
       const badge = document.getElementById('routeStatusBadge');
       const elevBadge = document.getElementById('elevSourceBadge');
+
+      const showLoader = Boolean(fitAfter || opts.showOverlay);
 
       if (state.waypoints.length < 2) {
         state.legGeometries = [];
@@ -2229,12 +2337,20 @@
         updateKPIs();
         renderWaypointsList();
         renderElevChart();
+        if (showLoader) setMapLoader(false);
         return;
       }
 
       setBadge(badge, 'Calculando…', 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 whitespace-nowrap');
 
       const numLegs = state.waypoints.length - 1;
+      if (showLoader) {
+        setMapLoader(true, {
+          pct: 5,
+          title: 'Trazando recorrido…',
+          sub: `0 / ${numLegs} tramos`
+        });
+      }
       const newGeoms = new Array(numLegs);
       const newDists = new Array(numLegs);
       const newOks = new Array(numLegs);
@@ -2242,6 +2358,7 @@
       const snaps = new Array(numLegs);
       const points = state.waypoints.slice();
       let next = 0;
+      let completedLegs = 0;
       const worker = async () => {
         while (next < numLegs && myEpoch === routeEpoch) {
           const i = next++;
@@ -2256,6 +2373,15 @@
             newGeoms[i] = [[a.lat, a.lng], [b.lat, b.lng]];
             newDists[i] = haversineKm(a.lat, a.lng, b.lat, b.lng);
             newOks[i] = false;
+          }
+          completedLegs++;
+          if (showLoader && myEpoch === routeEpoch) {
+            const pct = 5 + Math.round((completedLegs / numLegs) * 78);
+            setMapLoader(true, {
+              pct,
+              title: 'Trazando recorrido…',
+              sub: `${completedLegs} / ${numLegs} tramos`
+            });
           }
         }
       };
@@ -2277,6 +2403,9 @@
         showToast(`Aviso: el desvío se ajustó al camino más cercano (~${Math.round(snapDist)} m)`, 'warn');
       }
 
+      if (showLoader) {
+        setMapLoader(true, { pct: 90, title: 'Calculando altimetría…', sub: 'Obteniendo perfil de alturas' });
+      }
       await refreshElevationProfile(myEpoch);
       if (myEpoch !== routeEpoch) return;
       saveState();
@@ -2284,6 +2413,10 @@
       renderWaypointsList();
       renderMarkers();
       renderElevChart();
+      if (showLoader) {
+        setMapLoader(true, { pct: 100, title: '¡Recorrido listo!', sub: `${state.waypoints.length} puntos • ${state.totalDistanceKm.toFixed(0)} km` });
+        hideMapLoaderSmooth(260);
+      }
     }
 
     function updateKPIs() {
@@ -4126,8 +4259,15 @@ ${trkPoints}
       initPwa();
       if (window.lucide) lucide.createIcons();
       initTheme();
+      const hasIncomingRouteLink = Boolean(extractShortIdFromLocation() || extractRouteTokenFromLocation());
+      if (hasIncomingRouteLink) {
+        setMapLoader(true, { pct: null, title: 'Cargando ruta compartida…', sub: 'Descargando datos del recorrido' });
+      }
       const loadedFromLink = await loadRouteFromUrlHash();
-      if (!loadedFromLink) loadSavedState();
+      if (!loadedFromLink) {
+        loadSavedState();
+        if (hasIncomingRouteLink) setMapLoader(false);
+      }
       initMap();
       syncInputsFromState();
       bindEvents();
