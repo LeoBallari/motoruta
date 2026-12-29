@@ -464,6 +464,18 @@
     html.dark .map-lock-btn { background:#0f172a; border-color:#334155; color:#e2e8f0; }
     html.dark .map-lock-btn.locked { background:rgba(120,53,15,0.45); border-color:#f59e0b; color:#fcd34d; }
     html.dark .map-lock-btn.unlocked { background:rgba(20,83,45,0.45); border-color:#22c55e; color:#86efac; }
+    .dir-chevron-wrap { pointer-events:none !important; }
+    .dir-chevron-svg { display:block; filter:drop-shadow(0 1px 1.5px rgba(15,23,42,0.55)); }
+    .dir-hover-wrap { pointer-events:none !important; }
+    .dir-hover-pill {
+      position:absolute; left:18px; top:-14px;
+      background:#0f172a; color:#f8fafc;
+      border:1.5px solid #f59e0b; border-radius:0.5rem;
+      padding:3px 8px; font-size:11px; font-weight:600;
+      white-space:nowrap; box-shadow:0 4px 14px rgba(15,23,42,0.35);
+      pointer-events:none; line-height:1.25;
+    }
+    .dir-hover-sub { font-size:9.5px; color:#cbd5e1; font-weight:500; }
     @media (min-width: 1024px) {
       .saved-routes-list { max-height: calc(100vh - 245px); min-height: 520px; overflow-y: auto; }
     }
@@ -984,7 +996,7 @@
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li><strong>Agregar:</strong> buscá arriba, hacé clic en PC o <strong>mantené apretado ½ seg</strong> en celular.</li>
               <li><strong>Candado móvil:</strong> en celular arranca <strong>Bloqueado</strong> para scrollear; tocá para pasar a <strong>Editar</strong>.</li>
-              <li><strong>Desviar:</strong> arrastrá la <strong>línea naranja</strong> con el mouse o el dedo.</li>
+              <li><strong>Desviar:</strong> arrastrá la <strong>línea naranja</strong>. Las <strong>flechitas</strong> marcan el sentido; pasá el mouse (o tocá la línea en modo Bloqueado) para ver qué tramo es en idas y vueltas.</li>
               <li><strong>Reordenar:</strong> arrastrá el tirador <strong>⋮⋮</strong> o usá ▲ / ▼.</li>
               <li><strong>Renombrar:</strong> tocá directo el <strong>nombre</strong> en la lista + Enter.</li>
             </ul>
@@ -1122,6 +1134,8 @@
     let gpsMarker = null;
     let poiLayer = null, poiOn = false, poiData = [];
     let stopMarkersLayer = null;
+    let directionArrowsLayer = null;
+    let hoverDirMarker = null;
     let elevChart = null;
     let reportMapInstance = null;
     let recalcTimer = null;
@@ -1373,6 +1387,7 @@
       markersLayer = L.layerGroup().addTo(map);
       poiLayer = L.layerGroup().addTo(map);
       stopMarkersLayer = L.layerGroup().addTo(map);
+      directionArrowsLayer = L.layerGroup().addTo(map);
       routePolyline = L.polyline([], {
         color: '#ea580c',
         weight: 5,
@@ -1527,8 +1542,28 @@
       mapEl.addEventListener('pointerup', cancelLongPress, { passive: true });
       mapEl.addEventListener('pointercancel', cancelLongPress, { passive: true });
 
+      map.on('zoomend', () => {
+        if (typeof renderDirectionArrows === 'function') renderDirectionArrows();
+      });
+
+      map.on('mousemove', (e) => {
+        if (dragBend.active || state.waypoints.length < 2) return;
+        if (e.originalEvent && e.originalEvent.pointerType === 'touch') return;
+        if (typeof updateHoverDirectionHint === 'function') updateHoverDirectionHint(e.latlng, 18, false);
+      });
+
+      map.on('mouseout', () => {
+        if (typeof clearHoverDirectionHint === 'function') clearHoverDirectionHint();
+      });
+
       map.on('click', (e) => {
-        if (mapTouchLocked || dragBend.active || longPressTriggered || (Date.now() - lastDragEndTime < 400)) {
+        if (mapTouchLocked) {
+          if (typeof updateHoverDirectionHint === 'function') {
+            updateHoverDirectionHint(e.latlng, 28, true);
+          }
+          return;
+        }
+        if (dragBend.active || longPressTriggered || (Date.now() - lastDragEndTime < 400)) {
           longPressTriggered = false;
           return;
         }
@@ -2066,6 +2101,7 @@
       }
 
       routePolyline.setLatLngs(state.routeCoords);
+      if (typeof renderDirectionArrows === 'function') renderDirectionArrows();
       routeHitPolyline.setLatLngs(state.routeCoords);
       routePolyline.setStyle({ dashArray: state.osrmOk ? null : (okCount > 0 ? null : '8 6'), color: state.osrmOk ? '#ea580c' : '#d97706' });
     }
@@ -4003,6 +4039,165 @@ ${trkPoints}
         });
       });
     })();
+
+    // --- Flechitas direccionales fijas + flecha interactiva del tramo ---
+    function screenAngleDeg(p1, p2) {
+      return Math.atan2(p2.y - p1.y, p2.x - p1.x) * (180 / Math.PI);
+    }
+
+    function clearHoverDirectionHint() {
+      if (hoverDirMarker && map && map.hasLayer(hoverDirMarker)) {
+        map.removeLayer(hoverDirMarker);
+      }
+      hoverDirMarker = null;
+    }
+
+    function renderDirectionArrows() {
+      if (!directionArrowsLayer || !map) return;
+      directionArrowsLayer.clearLayers();
+      clearHoverDirectionHint();
+      const coords = state.routeCoords;
+      if (!coords || coords.length < 2 || state.waypoints.length < 2) return;
+
+      const STEP_PX = 95;
+      const EDGE_PAD_PX = 28;
+      const MAX_ARROWS = 48;
+      let distSince = STEP_PX * 0.55;
+      let totalPx = 0;
+      const placed = [];
+
+      // Precompute total screen length lightly
+      let prevPt = map.latLngToContainerPoint(coords[0]);
+      for (let i = 1; i < coords.length; i++) {
+        const curPt = map.latLngToContainerPoint(coords[i]);
+        const segLen = Math.hypot(curPt.x - prevPt.x, curPt.y - prevPt.y);
+        totalPx += segLen;
+        if (segLen > 0.5) {
+          distSince += segLen;
+          if (distSince >= STEP_PX && totalPx > EDGE_PAD_PX && placed.length < MAX_ARROWS) {
+            const angle = screenAngleDeg(prevPt, curPt);
+            const midLat = (coords[i - 1][0] + coords[i][0]) * 0.5;
+            const midLng = (coords[i - 1][1] + coords[i][1]) * 0.5;
+            placed.push({ lat: midLat, lng: midLng, angle });
+            distSince = 0;
+          }
+        }
+        prevPt = curPt;
+      }
+
+      // Skip arrow right on top of destination pin
+      if (placed.length > 0 && distSince < EDGE_PAD_PX) placed.pop();
+
+      placed.forEach(a => {
+        const icon = L.divIcon({
+          className: 'dir-chevron-wrap',
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+          html: `<svg class="dir-chevron-svg" width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(${a.angle.toFixed(1)}deg);"><path d="M4 2.5 L10.5 7 L4 11.5 L6 7 Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/></svg>`
+        });
+        L.marker([a.lat, a.lng], { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(directionArrowsLayer);
+      });
+    }
+
+    function distPointToSegmentPx(p, a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1e-6) return { dist: Math.hypot(p.x - a.x, p.y - a.y), t: 0, proj: a };
+      let t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+      const proj = { x: a.x + t * dx, y: a.y + t * dy };
+      return { dist: Math.hypot(p.x - proj.x, p.y - proj.y), t, proj };
+    }
+
+    function findMatchingLegsAtLatLng(latlng, maxPx) {
+      const legs = state.legGeometries || [];
+      if (!legs.length || state.waypoints.length < 2) return [];
+      const p = map.latLngToContainerPoint(latlng);
+      const matches = [];
+
+      for (let li = 0; li < legs.length; li++) {
+        const geom = legs[li];
+        if (!Array.isArray(geom) || geom.length < 2) continue;
+        let best = { dist: Infinity, angle: 0, lat: latlng.lat, lng: latlng.lng, frac: 0 };
+        let accLen = 0;
+        let totalLen = 0;
+        const segLens = [];
+        for (let i = 1; i < geom.length; i++) {
+          const sl = Math.hypot(geom[i][0] - geom[i - 1][0], geom[i][1] - geom[i - 1][1]);
+          segLens.push(sl);
+          totalLen += sl;
+        }
+        for (let i = 1; i < geom.length; i++) {
+          const a = map.latLngToContainerPoint(geom[i - 1]);
+          const b = map.latLngToContainerPoint(geom[i]);
+          const res = distPointToSegmentPx(p, a, b);
+          if (res.dist < best.dist) {
+            const angle = screenAngleDeg(a, b);
+            const lat = geom[i - 1][0] + (geom[i][0] - geom[i - 1][0]) * res.t;
+            const lng = geom[i - 1][1] + (geom[i][1] - geom[i - 1][1]) * res.t;
+            const frac = totalLen > 0 ? (accLen + segLens[i - 1] * res.t) / totalLen : 0;
+            best = { dist: res.dist, angle, lat, lng, frac };
+          }
+          accLen += segLens[i - 1];
+        }
+        if (best.dist <= maxPx) {
+          const fromWp = state.waypoints[li];
+          const toWp = state.waypoints[li + 1];
+          const startKm = state.legDistancesKm[li] || 0;
+          const endKm = state.legDistancesKm[li + 1] || startKm;
+          const kmHere = startKm + (endKm - startKm) * best.frac;
+          matches.push({
+            legIdx: li,
+            dist: best.dist,
+            angle: best.angle,
+            lat: best.lat,
+            lng: best.lng,
+            kmHere,
+            fromName: fromWp ? cityOnly(fromWp.name) : `${li + 1}`,
+            toName: toWp ? cityOnly(toWp.name) : `${li + 2}`
+          });
+        }
+      }
+      matches.sort((x, y) => x.dist - y.dist);
+      return matches;
+    }
+
+    function updateHoverDirectionHint(latlng, maxPx, isTap) {
+      const matches = findMatchingLegsAtLatLng(latlng, maxPx);
+      if (!matches.length) {
+        clearHoverDirectionHint();
+        return;
+      }
+      const primary = matches[0];
+      const extra = matches.slice(1, 3);
+      const mainLine = `Tramo ${primary.legIdx + 1}: ${escapeHtml(primary.fromName)} → ${escapeHtml(primary.toName)} • km ${Math.round(primary.kmHere)}`;
+      const extraHtml = extra.map(m =>
+        `<div class="dir-hover-sub">También pasa Tramo ${m.legIdx + 1}: ${escapeHtml(m.fromName)} → ${escapeHtml(m.toName)}</div>`
+      ).join('');
+
+      const icon = L.divIcon({
+        className: 'dir-hover-wrap',
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        html: `<div style="position:relative;width:24px;height:24px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" style="transform:rotate(${primary.angle.toFixed(1)}deg);filter:drop-shadow(0 2px 5px rgba(15,23,42,0.5));">
+            <circle cx="12" cy="12" r="10" fill="#0f172a" stroke="#f59e0b" stroke-width="2"/>
+            <path d="M8.5 6.8 L16.5 12 L8.5 17.2 L10.6 12 Z" fill="#f59e0b"/>
+          </svg>
+          <div class="dir-hover-pill">${mainLine}${extraHtml}</div>
+        </div>`
+      });
+
+      clearHoverDirectionHint();
+      hoverDirMarker = L.marker([primary.lat, primary.lng], {
+        icon,
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 650
+      }).addTo(map);
+      if (isTap && navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+    }
 </script>
 </body>
 </html>
