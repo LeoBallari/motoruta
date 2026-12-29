@@ -625,7 +625,7 @@
 
         <span class="hdr-sep" aria-hidden="true"></span>
 
-        <button id="btnOpenShare" type="button" title="Compartir enlace corto de esta ruta"
+        <button id="btnOpenShare" type="button" title="Compartir enlace, .JSON o .GPX"
           class="hdr-btn bg-sky-600 hover:bg-sky-500 text-white border border-sky-500/40 shadow-sm">
           <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
           <span class="hdr-label">Compartir</span>
@@ -635,12 +635,6 @@
           class="hdr-btn bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-500/40 shadow-sm">
           <i data-lucide="map" class="w-3.5 h-3.5"></i>
           <span class="hdr-label">Maps</span>
-        </button>
-
-        <button id="btnExportGpx" type="button" title="Exportar ruta a archivo GPX"
-          class="hidden hdr-btn hdr-btn-slate">
-          <i data-lucide="navigation" class="w-3.5 h-3.5 text-amber-400"></i>
-          <span>GPX</span>
         </button>
 
         <button id="btnOpenReport" type="button" title="Generar informe imprimible y presupuesto"
@@ -1046,7 +1040,7 @@
       <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
         <div class="flex items-center gap-2">
           <i data-lucide="share-2" class="w-4 h-4 text-sky-400"></i>
-          <h3 class="font-bold text-sm">Compartir enlace de la ruta</h3>
+          <h3 class="font-bold text-sm">Compartir / Exportar ruta</h3>
         </div>
         <button id="btnCloseShare" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -1077,6 +1071,26 @@
               <i data-lucide="message-circle" class="w-4 h-4"></i>
               Enviar por WhatsApp
             </a>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200 dark:border-slate-700">
+          <div class="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">O descargar como archivo</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnShareExportJson" type="button"
+              class="flex flex-col items-start gap-0.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-left transition cursor-pointer">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                <i data-lucide="file-json" class="w-4 h-4 text-sky-500"></i> Archivo .JSON
+              </span>
+              <span class="text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">Respaldo completo para abrir en MotoRuta</span>
+            </button>
+            <button id="btnShareExportGpx" type="button"
+              class="flex flex-col items-start gap-0.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-left transition cursor-pointer">
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                <i data-lucide="navigation" class="w-4 h-4 text-amber-500"></i> Archivo .GPX
+              </span>
+              <span class="text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">Traza con altitud para GPS o app de moto</span>
+            </button>
           </div>
         </div>
       </div>
@@ -1151,17 +1165,6 @@
               </div>
             </div>
           </div>
-        </div>
-
-        <div class="cfg-card flex items-center justify-between gap-3 flex-wrap">
-          <div>
-            <div class="font-bold text-xs text-slate-900 dark:text-white">Barra superior</div>
-            <div style="font-size:10.5px;color:#64748b;">Mostrá el botón de exportación GPX solo si usás GPS dedicado.</div>
-          </div>
-          <label class="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
-            <input id="cfgShowGpx" type="checkbox" style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer;" />
-            <span>Mostrar botón GPX</span>
-          </label>
         </div>
 
         <div class="cfg-card flex flex-col gap-2">
@@ -1244,7 +1247,7 @@
           <div class="help-card">
             <div class="font-bold text-slate-900 dark:text-white mb-1">Guardar y compartir</div>
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
-              <li><strong>Compartir / Copiar:</strong> genera link ultracorto (<code>?id=...</code> si Firebase está activo) o comprimido (<code>?r=z...</code>) con título y km para WhatsApp; resguarda la previa en <strong>Rutas</strong>.</li>
+              <li><strong>Compartir:</strong> reúne las 3 opciones en un solo lugar — <strong>Enlace corto</strong> (WhatsApp, <code>?id=...</code> o <code>?r=z...</code>), <strong>.JSON</strong> (respaldo) y <strong>.GPX</strong> (GPS de moto).</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Config (USD):</strong> configurá consumo (<code>km/L</code>), tanque, alojamiento, comidas, ocio, peajes, imprevistos y nafta por país (USD/L).</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día, gastos estimados en USD (combustible por país) y mapa real embebido para WhatsApp.</li>
@@ -1364,7 +1367,6 @@
         tollsPerDayUsd: 5,
         contingencyPct: 10,
         travelers: 1,
-        showGpxButton: false,
         fuelPrices
       };
     }
@@ -1392,7 +1394,6 @@
         tollsPerDayUsd: num(raw.tollsPerDayUsd, def.tollsPerDayUsd, 0, 1000),
         contingencyPct: num(raw.contingencyPct, def.contingencyPct, 0, 100),
         travelers: Math.round(num(raw.travelers, def.travelers, 1, 20)),
-        showGpxButton: Boolean(raw.showGpxButton),
         fuelPrices
       };
     }
@@ -4013,6 +4014,13 @@ ${trkPoints}
 
       // Share link modal
       document.getElementById('btnOpenShare').addEventListener('click', () => openShareModal(state));
+      const shareJsonBtn = document.getElementById('btnShareExportJson');
+      if (shareJsonBtn) shareJsonBtn.addEventListener('click', () => {
+        const saveBtn = document.getElementById('btnSaveJson');
+        if (saveBtn) saveBtn.click();
+      });
+      const shareGpxBtn = document.getElementById('btnShareExportGpx');
+      if (shareGpxBtn) shareGpxBtn.addEventListener('click', () => exportGPX());
       document.getElementById('btnCloseShare').addEventListener('click', () => {
         document.getElementById('shareModal').classList.add('hidden');
         document.getElementById('shareModal').classList.remove('flex');
@@ -4094,7 +4102,6 @@ ${trkPoints}
       });
 
       // Exports
-      document.getElementById('btnExportGpx').addEventListener('click', exportGPX);
       document.getElementById('btnSaveJson').addEventListener('click', () => {
         const data = JSON.stringify({
           title: state.title,
@@ -5180,7 +5187,6 @@ ${trkPoints}
       document.getElementById('cfgLeisureUsd').value = state.budget.leisurePerDayUsd;
       document.getElementById('cfgTollsUsd').value = state.budget.tollsPerDayUsd;
       document.getElementById('cfgContingencyPct').value = state.budget.contingencyPct;
-      const gpxCb = document.getElementById('cfgShowGpx'); if (gpxCb) gpxCb.checked = Boolean(state.budget.showGpxButton);
       document.getElementById('cfgDetectStatus').textContent = '';
       renderConfigCountriesGrid();
       renderConfigPreview();
@@ -5226,19 +5232,7 @@ ${trkPoints}
       bindNum('cfgLeisureUsd', v => { if (v >= 0) state.budget.leisurePerDayUsd = v; });
       bindNum('cfgTollsUsd', v => { if (v >= 0) state.budget.tollsPerDayUsd = v; });
       bindNum('cfgContingencyPct', v => { if (v >= 0 && v <= 100) state.budget.contingencyPct = v; });
-      const applyGpxVisibility = () => {
-        const gpxBtn = document.getElementById('btnExportGpx');
-        if (!gpxBtn) return;
-        const show = Boolean(state.budget && state.budget.showGpxButton);
-        gpxBtn.classList.toggle('hidden', !show);
-      };
-      const cfgShowGpxEl = document.getElementById('cfgShowGpx');
-      if (cfgShowGpxEl) cfgShowGpxEl.addEventListener('change', () => {
-        state.budget.showGpxButton = cfgShowGpxEl.checked;
-        saveState();
-        applyGpxVisibility();
-      });
-      applyGpxVisibility();
+
 
       const btnReset = document.getElementById('btnResetFuelPrices');
       if (btnReset) btnReset.addEventListener('click', () => {
