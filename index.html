@@ -1020,7 +1020,7 @@
           <div class="help-card">
             <div class="font-bold text-slate-900 dark:text-white mb-1">Guardar y compartir</div>
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
-              <li><strong>Compartir / Copiar:</strong> copia título, km y link (también para WhatsApp); resguarda la previa en <strong>Rutas</strong>.</li>
+              <li><strong>Compartir / Copiar:</strong> genera link comprimido (compatible con links viejos) junto al título y km para WhatsApp; resguarda la previa en <strong>Rutas</strong>.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día en PDF/HTML (con mapa real embebido para WhatsApp) o track GPX.</li>
             </ul>
@@ -2487,7 +2487,22 @@
     // --- Shareable URL (?r=... & #ruta=... compat) Encoding / Decoding ---
     const CANONICAL_GH_PAGES = 'https://leoballari.github.io/motoruta/';
 
-    function encodeRouteToToken(dataObj) {
+    function bytesToBase64Url(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    function base64UrlToBytes(str) {
+      let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    async function encodeRouteToToken(dataObj) {
       const compact = {
         t: dataObj.title || '',
         l: dataObj.activeLayer || 'topo',
@@ -2511,18 +2526,34 @@
       };
       if (dataObj.notes) compact.n = dataObj.notes;
       const bytes = new TextEncoder().encode(JSON.stringify(compact));
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+      if (typeof CompressionStream === 'function') {
+        try {
+          const cs = new CompressionStream('deflate');
+          const writer = cs.writable.getWriter();
+          writer.write(bytes);
+          writer.close();
+          const buf = await new Response(cs.readable).arrayBuffer();
+          return 'z.' + bytesToBase64Url(new Uint8Array(buf));
+        } catch (err) {}
+      }
+      return bytesToBase64Url(bytes);
     }
 
-    function decodeRouteFromToken(token) {
+    async function decodeRouteFromToken(token) {
       if (!token) return null;
-      let b64 = token.replace(/-/g, '+').replace(/_/g, '/');
-      while (b64.length % 4) b64 += '=';
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      let bytes;
+      if (token.startsWith('z.')) {
+        if (typeof DecompressionStream !== 'function') return null;
+        const compressed = base64UrlToBytes(token.slice(2));
+        const ds = new DecompressionStream('deflate');
+        const writer = ds.writable.getWriter();
+        writer.write(compressed);
+        writer.close();
+        const buf = await new Response(ds.readable).arrayBuffer();
+        bytes = new Uint8Array(buf);
+      } else {
+        bytes = base64UrlToBytes(token);
+      }
       const parsed = JSON.parse(new TextDecoder().decode(bytes));
       if (!parsed || !Array.isArray(parsed.w)) return null;
       return {
@@ -2557,29 +2588,28 @@
       } catch (e) {}
       // 2) Fallback: check URL hash (#r=... or #ruta=...)
       const h = window.location.hash || '';
-      const m = h.match(/(?:ruta|r)=([A-Za-z0-9\-_]+)/);
+      const m = h.match(/(?:ruta|r)=([A-Za-z0-9\-_.]+)/);
       return m ? m[1] : null;
     }
 
-    function buildShareUrl(routeObj) {
+    async function buildShareUrl(routeObj) {
       const isLiveHttp = /^https?:\/\//i.test(window.location.href) &&
         !window.location.hostname.includes('localhost') &&
         !window.location.href.startsWith('blob:');
       const base = isLiveHttp
         ? (window.location.origin + window.location.pathname)
         : CANONICAL_GH_PAGES;
-      const titleClean = String(routeObj?.title || '').trim().slice(0, 60);
-      const tParam = titleClean ? `&t=${encodeURIComponent(titleClean)}` : '';
-      return `${base}?r=${encodeRouteToToken(routeObj)}${tParam}`;
+      const tok = await encodeRouteToToken(routeObj);
+      return `${base}?r=${tok}`;
     }
 
-    function openShareModal(routeObj) {
+    async function openShareModal(routeObj) {
       const target = routeObj || state;
       if (!target.waypoints || target.waypoints.length === 0) {
         showToast('Agregá al menos 1 punto para compartir el enlace', 'warn');
         return;
       }
-      const shareUrl = buildShareUrl(target);
+      const shareUrl = await buildShareUrl(target);
       document.getElementById('shareUrlInput').value = shareUrl;
       document.getElementById('shareUrlMeta').textContent = `${target.waypoints.length} puntos • ${shareUrl.length} caracteres`;
       const warnBox = document.getElementById('shareWarnBox');
@@ -2630,11 +2660,11 @@
       } catch (e) {}
     }
 
-    function loadRouteFromUrlHash() {
+    async function loadRouteFromUrlHash() {
       try {
         const token = extractRouteTokenFromLocation();
         if (!token) return false;
-        const loaded = decodeRouteFromToken(token);
+        const loaded = await decodeRouteFromToken(token);
         if (!loaded) return false;
         if (backupLocalRoute(loaded)) {
           renderSavedRoutesList();
@@ -3662,7 +3692,7 @@ ${trkPoints}
         btn.classList.add('inline-flex');
       }
     });
-    window.addEventListener('hashchange', () => { if (loadRouteFromUrlHash()) { syncInputsFromState(); renderMarkers(); renderWaypointsList(); switchLayer(state.activeLayer); recalculateRoute(true); showToast('Recorrido actualizado desde enlace', 'ok'); } });
+    window.addEventListener('hashchange', async () => { if (await loadRouteFromUrlHash()) { syncInputsFromState(); renderMarkers(); renderWaypointsList(); switchLayer(state.activeLayer); recalculateRoute(true); showToast('Recorrido actualizado desde enlace', 'ok'); } });
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       const btn = document.getElementById('btnInstallPwa');
@@ -3988,11 +4018,11 @@ ${trkPoints}
     }
 
     // --- Boot ---
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
       initPwa();
       if (window.lucide) lucide.createIcons();
       initTheme();
-      const loadedFromLink = loadRouteFromUrlHash();
+      const loadedFromLink = await loadRouteFromUrlHash();
       if (!loadedFromLink) loadSavedState();
       initMap();
       syncInputsFromState();
