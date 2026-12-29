@@ -1020,7 +1020,7 @@
           <div class="help-card">
             <div class="font-bold text-slate-900 dark:text-white mb-1">Guardar y compartir</div>
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
-              <li><strong>Compartir / Copiar:</strong> genera link comprimido (compatible con links viejos) junto al título y km para WhatsApp; resguarda la previa en <strong>Rutas</strong>.</li>
+              <li><strong>Compartir / Copiar:</strong> genera link ultracorto (<code>?id=...</code> si Firebase está activo) o comprimido (<code>?r=z...</code>) con título y km para WhatsApp; resguarda la previa en <strong>Rutas</strong>.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día en PDF/HTML (con mapa real embebido para WhatsApp) o track GPX.</li>
             </ul>
@@ -1035,6 +1035,9 @@
 
   <script>
     const AUTHOR_NAME = 'Leandro Ballari';
+    // Opcional: pegá tu URL de Firebase Realtime Database para enlaces ultracortos (?id=abc1234)
+    // Ejemplo: 'https://motoruta-xxxx-default-rtdb.firebaseio.com' (sin barra al final)
+    const FIREBASE_DB_URL = '';
 
     const WP_TYPES = {
       inicio:      { label: 'Inicio',      color: '#10b981' },
@@ -2487,22 +2490,25 @@
     // --- Shareable URL (?r=... & #ruta=... compat) Encoding / Decoding ---
     const CANONICAL_GH_PAGES = 'https://leoballari.github.io/motoruta/';
 
-    function bytesToBase64Url(bytes) {
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    function getFirebaseBaseUrl() {
+      const raw = String(FIREBASE_DB_URL || '').trim().replace(/\/+$/, '');
+      return /^https:\/\//i.test(raw) ? raw : '';
     }
 
-    function base64UrlToBytes(str) {
-      let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
-      while (b64.length % 4) b64 += '=';
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return bytes;
+    function generateShortRouteId(len = 7) {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+      let out = '';
+      if (window.crypto && window.crypto.getRandomValues) {
+        const arr = new Uint8Array(len);
+        window.crypto.getRandomValues(arr);
+        for (let i = 0; i < len; i++) out += chars[arr[i] % chars.length];
+      } else {
+        for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return out;
     }
 
-    async function encodeRouteToToken(dataObj) {
+    function buildCompactRouteObject(dataObj) {
       const compact = {
         t: dataObj.title || '',
         l: dataObj.activeLayer || 'topo',
@@ -2525,6 +2531,89 @@
         })
       };
       if (dataObj.notes) compact.n = dataObj.notes;
+      return compact;
+    }
+
+    function decodeCompactRouteObject(parsed) {
+      if (!parsed || !Array.isArray(parsed.w)) return null;
+      return {
+        title: typeof parsed.t === 'string' ? parsed.t : 'Ruta compartida',
+        notes: typeof parsed.n === 'string' ? parsed.n : '',
+        tripStartDate: typeof parsed.d === 'string' ? parsed.d : '',
+        activeLayer: (parsed.l && TILE_LAYERS[parsed.l]) ? parsed.l : 'topo',
+        moto: {
+          avgSpeedKmh: Math.max(20, Number(parsed.s ?? parsed.m?.[0]) || 85),
+          kmPerLiter: 22,
+          tankLiters: 14
+        },
+        waypoints: parsed.w.map((arr, idx) => ({
+          id: 'wp_s_' + idx + '_' + Date.now(),
+          name: arr[0] || `Punto ${idx + 1}`,
+          lat: Number(arr[1]),
+          lng: Number(arr[2]),
+          type: Object.hasOwn(WP_TYPES, arr[3]) ? arr[3] : 'paso',
+          elev: (arr[4] !== null && arr[4] !== undefined && isFinite(arr[4])) ? Number(arr[4]) : null,
+          note: typeof arr[5] === 'string' ? arr[5] : '',
+          nights: (arr[3] === 'noche') ? Math.max(1, Number(arr[6]) || 1) : 0
+        })).filter(w => isFinite(w.lat) && isFinite(w.lng))
+      };
+    }
+
+    async function saveRouteToFirebase(dataObj) {
+      const base = getFirebaseBaseUrl();
+      if (!base) return null;
+      const shortId = generateShortRouteId(7);
+      const payload = buildCompactRouteObject(dataObj);
+      payload.createdAt = Date.now();
+      try {
+        const resp = await fetchWithTimeout(`${base}/routes/${shortId}.json`, 5500, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) return null;
+        return shortId;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function loadRouteFromFirebase(shortId) {
+      const base = getFirebaseBaseUrl();
+      if (!base || !/^[a-z0-9]{5,12}$/i.test(shortId)) return null;
+      const resp = await fetchWithTimeout(`${base}/routes/${shortId}.json`, 6000);
+      if (!resp.ok) throw new Error('Firebase HTTP ' + resp.status);
+      const parsed = await resp.json();
+      return decodeCompactRouteObject(parsed);
+    }
+
+    function extractShortIdFromLocation() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const id = params.get('id');
+        return (id && /^[a-z0-9]{5,12}$/i.test(id)) ? id : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function bytesToBase64Url(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    }
+
+    function base64UrlToBytes(str) {
+      let b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    async function encodeRouteToToken(dataObj) {
+      const compact = buildCompactRouteObject(dataObj);
       const bytes = new TextEncoder().encode(JSON.stringify(compact));
       if (typeof CompressionStream === 'function') {
         try {
@@ -2599,6 +2688,10 @@
       const base = isLiveHttp
         ? (window.location.origin + window.location.pathname)
         : CANONICAL_GH_PAGES;
+      if (getFirebaseBaseUrl()) {
+        const shortId = await saveRouteToFirebase(routeObj);
+        if (shortId) return `${base}?id=${shortId}`;
+      }
       const tok = await encodeRouteToToken(routeObj);
       return `${base}?r=${tok}`;
     }
@@ -2653,6 +2746,7 @@
     function clearRouteTokenFromUrl() {
       try {
         const url = new URL(window.location.href);
+        url.searchParams.delete('id');
         url.searchParams.delete('r');
         url.searchParams.delete('ruta');
         if (/^#(ruta|r)=/.test(url.hash)) url.hash = '';
@@ -2662,9 +2756,19 @@
 
     async function loadRouteFromUrlHash() {
       try {
-        const token = extractRouteTokenFromLocation();
-        if (!token) return false;
-        const loaded = await decodeRouteFromToken(token);
+        const shortId = extractShortIdFromLocation();
+        let loaded = null;
+        if (shortId) {
+          loaded = await loadRouteFromFirebase(shortId);
+          if (!loaded) {
+            showToast('No se encontró la ruta del enlace corto', 'warn');
+            return false;
+          }
+        } else {
+          const token = extractRouteTokenFromLocation();
+          if (!token) return false;
+          loaded = await decodeRouteFromToken(token);
+        }
         if (!loaded) return false;
         if (backupLocalRoute(loaded)) {
           renderSavedRoutesList();
