@@ -719,6 +719,87 @@
     html.dark .comm-btn-del { color: #fb7185; }
     .comm-btn-del:hover { background: rgba(225, 29, 72, 0.12); }
 
+  
+    /* Comunidad members pill & modal chips */
+    .comm-members-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #d1fae5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      cursor: pointer;
+      vertical-align: middle;
+      margin-left: 4px;
+      line-height: 1.3;
+    }
+    html.dark .comm-members-pill {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+    .comm-members-pill:hover { opacity: 0.88; }
+    .comm-meta-chip {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+    }
+    html.dark .comm-meta-chip {
+      background: rgba(148, 163, 184, 0.16);
+      color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.3);
+    }
+    .comm-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1850;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .comm-modal-card {
+      width: 100%;
+      max-width: 400px;
+      border-radius: 16px;
+      background: #ffffff;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+    }
+    html.dark .comm-modal-card {
+      background: #0f172a;
+      color: #f8fafc;
+      border-color: #334155;
+    }
+    .comm-modal-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 13px;
+      outline: none;
+    }
+    html.dark .comm-modal-input {
+      background: #1e293b;
+      color: #f8fafc;
+      border-color: #334155;
+    }
+    .comm-modal-input:focus { border-color: #f59e0b; }
+
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -1507,7 +1588,7 @@
               <li><strong>Rutas guardadas:</strong> al guardar una ruta que ya existe te pregunta si querés <strong>Actualizar</strong> o <strong>Guardar como nueva</strong>.</li>
               <li><strong>Deshacer / Rehacer:</strong> botones flotantes <strong>↶ / ↷</strong> arriba a la derecha del mapa (y en <strong>Puntos</strong>), o atajos <strong>Ctrl/⌘+Z</strong> y <strong>Ctrl/⌘+Shift+Z</strong>.</li>
               <li><strong>Pestaña Plan:</strong> resumen visual del presupuesto en USD en vivo y desglose de gastos y combustible por país.</li>
-              <li><strong>Comunidad (en Rutas):</strong> mirá y cargá rutas aprobadas para el grupo, copialas a <strong>Mis rutas</strong> y, si tienen álbum asociado, abrí <strong>📷 Fotos</strong>.</li>
+              <li><strong>Comunidad (en Rutas):</strong> cargá rutas aprobadas, copialas a <strong>Mis rutas</strong>, tocá <strong>👥 N</strong> para ver los integrantes del viaje y abrí <strong>Fotos</strong> cuando tenga álbum.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Config (USD):</strong> configurá consumo (<code>km/L</code>), tanque, alojamiento, comidas, ocio, peajes, imprevistos y nafta por país (USD/L).</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día, gastos estimados en USD (combustible por país) y mapa real embebido para WhatsApp.</li>
@@ -4141,6 +4222,54 @@ ${trkPoints}
       } catch (e) {}
     })();
   <\/script>
+
+  <!-- Modal único de metadatos de Comunidad (Admin: publicar / editar autor, fotos e integrantes) -->
+  <div id="communityMetaModal" class="comm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="commMetaTitle">
+    <div class="comm-modal-card">
+      <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="commMetaTitle" style="font-size:14px;font-weight:800;">Editar ruta en Comunidad</div>
+        <button id="btnCloseCommMeta" type="button" aria-label="Cerrar" style="background:transparent;border:none;color:inherit;font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <form id="commMetaForm" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-bottom:4px;">Ruta</div>
+          <div id="commMetaRouteName" style="font-size:13px;font-weight:700;padding:6px 10px;border-radius:8px;background:rgba(148,163,184,0.12);"></div>
+        </div>
+        <div>
+          <label for="commMetaAuthor" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Sugerida por (opcional)</label>
+          <input id="commMetaAuthor" type="text" maxlength="32" placeholder="Ej: Leo" class="comm-modal-input" />
+        </div>
+        <div>
+          <label for="commMetaPhotos" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Link de fotos (opcional)</label>
+          <input id="commMetaPhotos" type="url" placeholder="https://leoballari.github.io/viajes/ o MEGA" class="comm-modal-input" />
+        </div>
+        <div>
+          <label for="commMetaMembers" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Integrantes (separados por coma)</label>
+          <input id="commMetaMembers" type="text" placeholder="Ej: Leo, Juan, Marcos, Fabi" class="comm-modal-input" />
+          <div id="commMetaMembersPreview" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button id="btnCancelCommMeta" type="button" style="padding:7px 12px;border-radius:9px;font-size:12px;font-weight:700;background:rgba(148,163,184,0.16);color:inherit;border:1px solid rgba(148,163,184,0.3);cursor:pointer;">Cancelar</button>
+          <button id="btnSaveCommMeta" type="submit" style="padding:7px 14px;border-radius:9px;font-size:12px;font-weight:800;background:#f59e0b;color:#020617;border:none;cursor:pointer;">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal solo lectura de integrantes del viaje -->
+  <div id="communityMembersModal" class="comm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="commMembersTitle">
+    <div class="comm-modal-card" style="max-width:340px;">
+      <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="commMembersTitle" style="font-size:14px;font-weight:800;">Integrantes del viaje</div>
+        <button id="btnCloseCommMembers" type="button" aria-label="Cerrar" style="background:transparent;border:none;color:inherit;font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <div style="padding:14px 16px;">
+        <div id="commMembersSubtitle" style="font-size:11.5px;opacity:0.75;margin-bottom:10px;"></div>
+        <div id="commMembersList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+
 </body>
 </html>`;
       downloadFile(`informe-${safeSlug(state.title)}.html`, html, 'text/html;charset=utf-8');
@@ -6271,6 +6400,22 @@ ${trkPoints}
       }
     }
 
+    function parseMembersList(raw) {
+      const items = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\n]+/);
+      const seen = new Set();
+      const out = [];
+      for (const it of items) {
+        const name = String(it || '').trim().slice(0, 32);
+        if (!name) continue;
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(name);
+        if (out.length >= 30) break;
+      }
+      return out;
+    }
+
     function safeHttpUrl(raw) {
       const s = String(raw || '').trim();
       if (!s) return '';
@@ -6307,6 +6452,7 @@ ${trkPoints}
                 distanceKm: Number(obj.km) || 0,
                 author: typeof obj.author === 'string' ? obj.author : '',
                 photosUrl: safeHttpUrl(obj.photosUrl),
+                members: parseMembersList(obj.members),
                 order: (typeof obj.order === 'number' && isFinite(obj.order)) ? obj.order : null,
                 publishedAt: Number(obj.publishedAt) || 0
               };
@@ -6339,7 +6485,10 @@ ${trkPoints}
       const isAdmin = isAdminAuthenticated();
       list.innerHTML = communityRoutesCache.map((r, idx) => {
         const kmTxt = r.distanceKm > 0 ? `${r.distanceKm.toFixed(r.distanceKm >= 100 ? 0 : 1)} km` : '—';
-        const authorTxt = r.author ? ` • Sugerida por ${escapeHtml(r.author)}` : '';
+        const authorTxt = r.author ? ` • ${escapeHtml(r.author)}` : '';
+        const memPill = (r.members && r.members.length > 0)
+          ? `<button type="button" data-comm-action="members" data-id="${escapeHtml(r.id)}" class="comm-members-pill" title="Ver integrantes del viaje (${r.members.length})">👥 ${r.members.length}</button>`
+          : '';
         return `
           <div class="comm-row border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 flex flex-col gap-2" data-comm-idx="${idx}" data-comm-id="${escapeHtml(r.id)}">
             <div class="flex items-center gap-2">
@@ -6347,7 +6496,7 @@ ${trkPoints}
               <div class="route-thumb-wrap">${buildRouteThumbSvg(r.waypoints || [])}</div>
               <div class="min-w-0 flex-1">
                 <div class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(r.title)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">${(r.waypoints || []).length} puntos • ${kmTxt}${authorTxt}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${(r.waypoints || []).length} pts • ${kmTxt}${authorTxt}${memPill}</div>
               </div>
             </div>
             <div class="comm-btn-row">
@@ -6358,75 +6507,140 @@ ${trkPoints}
                 Copiar
               </button>
               ${r.photosUrl ? `<a href="${escapeHtml(r.photosUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir fotos de este viaje" class="comm-btn comm-btn-photos">Fotos</a>` : ''}
-              ${isAdmin ? `<button type="button" data-comm-action="photos" data-id="${escapeHtml(r.id)}" title="${r.photosUrl ? 'Editar o quitar link de fotos (Admin)' : 'Agregar link de fotos (Admin)'}" aria-label="${r.photosUrl ? 'Editar link de fotos' : 'Agregar link de fotos'}" class="comm-btn comm-btn-admin${r.photosUrl ? ' comm-btn-admin-icon' : ''}">${r.photosUrl ? '✎' : '+ Fotos'}</button>` : ''}
+              ${isAdmin ? `<button type="button" data-comm-action="photos" data-id="${escapeHtml(r.id)}" title="Editar autor, fotos e integrantes (Admin)" aria-label="${r.photosUrl ? 'Editar link de fotos' : 'Agregar link de fotos'}" class="comm-btn comm-btn-admin comm-btn-admin-icon">✎</button>` : ''}
               ${isAdmin ? `<button type="button" data-comm-action="del" data-id="${escapeHtml(r.id)}" title="Eliminar de Comunidad" aria-label="Eliminar de Comunidad" class="comm-btn comm-btn-del">✕</button>` : ''}
             </div>
           </div>`;
       }).join('');
     }
 
-    async function publishRouteToCommunity(routeObj) {
+    let commMetaCtx = null; // { mode: 'publish'|'edit', routeObj?, cid? }
+
+    function renderCommMetaMembersPreview() {
+      const inp = document.getElementById('commMetaMembers');
+      const box = document.getElementById('commMetaMembersPreview');
+      if (!inp || !box) return;
+      const list = parseMembersList(inp.value);
+      box.innerHTML = list.map(m => `<span class="comm-meta-chip">${escapeHtml(m)}</span>`).join('');
+    }
+
+    function openCommunityMetaModal(ctx) {
       if (!isAdminAuthenticated()) {
         showToast('Iniciá sesión como Admin desde Ctrl+Shift+L / ?stats=1', 'warn');
         return;
       }
-      const base = getFirebaseBaseUrl();
-      if (!base) return;
-      const suggested = prompt('¿Quién propuso esta ruta? (opcional, ej: Juan):', '') || '';
-      const rawPhotos = prompt('Link de fotos de este viaje (opcional, ej: carpeta de MEGA o https://leoballari.github.io/viajes/):', '') || '';
-      const photosUrl = safeHttpUrl(rawPhotos);
-      if (rawPhotos.trim() && !photosUrl) {
-        showToast('Link de fotos ignorado (debe empezar con https://)', 'warn');
-      }
-      const compact = buildCompactRouteObject(routeObj);
-      compact.km = Math.round(Number(routeObj.distanceKm || 0) * 10) / 10;
-      compact.author = suggested.trim().slice(0, 32);
-      if (photosUrl) compact.photosUrl = photosUrl;
-      const minOrd = communityRoutesCache.reduce((m, r) => (r.order !== null && r.order < m ? r.order : m), 0);
-      compact.order = communityRoutesCache.length ? minOrd - 1 : 0;
-      compact.publishedAt = Date.now();
-      const cid = generateShortRouteId(8);
-      try {
-        const token = await adminUser.getIdToken();
-        const resp = await fetchWithTimeout(`${base}/community/${cid}.json?auth=${encodeURIComponent(token)}`, 7000, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(compact)
-        });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        showToast(`"${routeObj.title}" publicada en Comunidad`, 'ok');
-        await fetchCommunityRoutes(false);
-      } catch (e) {
-        showToast('Error al publicar en Comunidad. Revisá las reglas de Firebase.', 'err');
-      }
+      commMetaCtx = ctx;
+      const m = document.getElementById('communityMetaModal');
+      if (!m) return;
+      const isPub = ctx.mode === 'publish';
+      document.getElementById('commMetaTitle').textContent = isPub ? 'Publicar en Comunidad' : 'Editar ruta en Comunidad';
+      document.getElementById('btnSaveCommMeta').textContent = isPub ? 'Publicar' : 'Guardar';
+      document.getElementById('commMetaRouteName').textContent = ctx.title || '';
+      document.getElementById('commMetaAuthor').value = ctx.author || '';
+      document.getElementById('commMetaPhotos').value = ctx.photosUrl || '';
+      document.getElementById('commMetaMembers').value = Array.isArray(ctx.members) ? ctx.members.join(', ') : '';
+      renderCommMetaMembersPreview();
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      setTimeout(() => document.getElementById('commMetaAuthor')?.focus(), 40);
     }
 
-    async function updateCommunityPhotosUrl(cid, currentUrl) {
-      if (!isAdminAuthenticated()) return;
+    function closeCommunityMetaModal() {
+      const m = document.getElementById('communityMetaModal');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      commMetaCtx = null;
+    }
+
+    function openCommunityMembersModal(routeObj) {
+      const m = document.getElementById('communityMembersModal');
+      if (!m || !routeObj) return;
+      const members = Array.isArray(routeObj.members) ? routeObj.members : [];
+      document.getElementById('commMembersSubtitle').textContent = `${routeObj.title} · ${members.length} ${members.length === 1 ? 'integrante' : 'integrantes'}`;
+      document.getElementById('commMembersList').innerHTML = members.map(name => `<span class="comm-meta-chip">${escapeHtml(name)}</span>`).join('');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeCommunityMembersModal() {
+      const m = document.getElementById('communityMembersModal');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    }
+
+    async function publishRouteToCommunity(routeObj) {
+      openCommunityMetaModal({
+        mode: 'publish',
+        routeObj,
+        title: routeObj.title || 'Recorrido',
+        author: '',
+        photosUrl: '',
+        members: []
+      });
+    }
+
+    async function commitCommunityMetaSubmit(e) {
+      e.preventDefault();
+      if (!commMetaCtx || !isAdminAuthenticated()) return;
       const base = getFirebaseBaseUrl();
       if (!base) return;
-      const raw = prompt('Link de fotos para esta ruta (dejá vacío para quitarlo):', currentUrl || '');
-      if (raw === null) return;
-      const trimmed = raw.trim();
-      const photosUrl = trimmed ? safeHttpUrl(trimmed) : '';
-      if (trimmed && !photosUrl) {
-        showToast('El link debe empezar con https:// o http://', 'warn');
+      const author = String(document.getElementById('commMetaAuthor').value || '').trim().slice(0, 32);
+      const rawPhotos = String(document.getElementById('commMetaPhotos').value || '').trim();
+      const photosUrl = rawPhotos ? safeHttpUrl(rawPhotos) : '';
+      if (rawPhotos && !photosUrl) {
+        showToast('El link de fotos debe empezar con https:// o http://', 'warn');
         return;
       }
+      const members = parseMembersList(document.getElementById('commMetaMembers').value);
+      const ctx = commMetaCtx;
+      const btn = document.getElementById('btnSaveCommMeta');
+      if (btn) btn.disabled = true;
       try {
         const token = await adminUser.getIdToken();
-        const resp = await fetchWithTimeout(`${base}/community/${encodeURIComponent(cid)}.json?auth=${encodeURIComponent(token)}`, 7000, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ photosUrl: photosUrl || null })
-        });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
-        const item = communityRoutesCache.find(r => r.id === cid);
-        if (item) item.photosUrl = photosUrl;
-        renderCommunityRoutesList();
-        showToast(photosUrl ? 'Link de fotos guardado' : 'Link de fotos eliminado', 'ok');
-      } catch (e) {
-        showToast('No se pudo guardar el link de fotos', 'err');
+        if (ctx.mode === 'publish') {
+          const routeObj = ctx.routeObj;
+          const compact = buildCompactRouteObject(routeObj);
+          compact.km = Math.round(Number(routeObj.distanceKm || 0) * 10) / 10;
+          compact.author = author;
+          if (photosUrl) compact.photosUrl = photosUrl;
+          if (members.length) compact.members = members;
+          const minOrd = communityRoutesCache.reduce((mm, r) => (r.order !== null && r.order < mm ? r.order : mm), 0);
+          compact.order = communityRoutesCache.length ? minOrd - 1 : 0;
+          compact.publishedAt = Date.now();
+          const cid = generateShortRouteId(8);
+          const resp = await fetchWithTimeout(`${base}/community/${cid}.json?auth=${encodeURIComponent(token)}`, 7000, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(compact)
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          closeCommunityMetaModal();
+          showToast(`"${routeObj.title}" publicada en Comunidad`, 'ok');
+          await fetchCommunityRoutes(false);
+        } else {
+          const patch = {
+            author: author || null,
+            photosUrl: photosUrl || null,
+            members: members.length ? members : null
+          };
+          const resp = await fetchWithTimeout(`${base}/community/${encodeURIComponent(ctx.cid)}.json?auth=${encodeURIComponent(token)}`, 7000, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patch)
+          });
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const item = communityRoutesCache.find(r => r.id === ctx.cid);
+          if (item) {
+            item.author = author;
+            item.photosUrl = photosUrl;
+            item.members = members;
+          }
+          closeCommunityMetaModal();
+          renderCommunityRoutesList();
+          showToast('Datos de la ruta actualizados', 'ok');
+        }
+      } catch (err) {
+        showToast('Error al guardar en Comunidad. Revisá las reglas de Firebase.', 'err');
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
@@ -6576,6 +6790,26 @@ ${trkPoints}
       const bRef = document.getElementById('btnRefreshCommunity');
       if (bRef) bRef.addEventListener('click', () => fetchCommunityRoutes(true));
       initCommunityDragReorder();
+      const cmForm = document.getElementById('commMetaForm');
+      if (cmForm) cmForm.addEventListener('submit', commitCommunityMetaSubmit);
+      const cmInp = document.getElementById('commMetaMembers');
+      if (cmInp) cmInp.addEventListener('input', renderCommMetaMembersPreview);
+      const cmClose = document.getElementById('btnCloseCommMeta');
+      const cmCancel = document.getElementById('btnCancelCommMeta');
+      const cmModal = document.getElementById('communityMetaModal');
+      if (cmClose) cmClose.addEventListener('click', closeCommunityMetaModal);
+      if (cmCancel) cmCancel.addEventListener('click', closeCommunityMetaModal);
+      if (cmModal) cmModal.addEventListener('click', (e) => { if (e.target === cmModal) closeCommunityMetaModal(); });
+      const mbClose = document.getElementById('btnCloseCommMembers');
+      const mbModal = document.getElementById('communityMembersModal');
+      if (mbClose) mbClose.addEventListener('click', closeCommunityMembersModal);
+      if (mbModal) mbModal.addEventListener('click', (e) => { if (e.target === mbModal) closeCommunityMembersModal(); });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (cmModal && !cmModal.classList.contains('hidden')) closeCommunityMetaModal();
+          if (mbModal && !mbModal.classList.contains('hidden')) closeCommunityMembersModal();
+        }
+      });
 
       const cList = document.getElementById('communityRoutesList');
       if (cList) cList.addEventListener('click', (e) => {
@@ -6618,8 +6852,17 @@ ${trkPoints}
           persistSavedLibrary(lib);
           renderSavedRoutesList();
           showToast(`"${found.title}" copiada a Mis rutas`, 'ok');
+        } else if (action === 'members') {
+          openCommunityMembersModal(found);
         } else if (action === 'photos') {
-          updateCommunityPhotosUrl(id, found.photosUrl || '');
+          openCommunityMetaModal({
+            mode: 'edit',
+            cid: id,
+            title: found.title || 'Recorrido',
+            author: found.author || '',
+            photosUrl: found.photosUrl || '',
+            members: found.members || []
+          });
         } else if (action === 'del') {
           if (!confirmTap(btn)) return;
           deleteCommunityRoute(id);
