@@ -3647,12 +3647,17 @@ ${trkPoints}
     }
 
     function buildElevSvg() {
-      const pts = state.elevProfile;
-      if (!pts || pts.length < 2) return '<p style="color:#64748b;font-size:12px;">Sin datos suficientes para perfil altimétrico.</p>';
+      const pts = (Array.isArray(state.elevProfile) ? state.elevProfile : [])
+        .filter(p => p && p.elevM !== null && isFinite(Number(p.elevM)) && isFinite(Number(p.distKm)));
+      if (pts.length < 2) return '<p style="color:#64748b;font-size:12px;">Sin datos suficientes para perfil altimétrico.</p>';
       const W = 720, H = 165, padL = 48, padR = 16, padT = 16, padB = 28;
-      const maxDist = Math.max(1, pts[pts.length - 1].distKm);
-      const minE = state.elevStats.min;
-      const maxE = Math.max(minE + 10, state.elevStats.max);
+      const maxDist = Math.max(1, Number(pts[pts.length - 1].distKm));
+      const elevVals = pts.map(p => Number(p.elevM));
+      const hasMin = state.elevStats && state.elevStats.min !== null && isFinite(Number(state.elevStats.min));
+      const hasMax = state.elevStats && state.elevStats.max !== null && isFinite(Number(state.elevStats.max));
+      const minE = Math.round(hasMin ? Number(state.elevStats.min) : Math.min(...elevVals));
+      const maxRaw = hasMax ? Number(state.elevStats.max) : Math.max(...elevVals);
+      const maxE = Math.max(minE + 10, Math.round(maxRaw));
       const x = d => padL + (d / maxDist) * (W - padL - padR);
       const y = e => padT + (1 - (e - minE) / (maxE - minE)) * (H - padT - padB);
       const linePts = pts.map(p => `${x(p.distKm).toFixed(1)},${y(p.elevM).toFixed(1)}`).join(' ');
@@ -4696,7 +4701,7 @@ ${trkPoints}
       try {
         const samples = samplePoints(state.routeCoords, Math.min(10, Math.max(3, Math.ceil(state.totalDistanceKm / 40))));
         const aroundStr = samples.map(p => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join(',');
-        const query = `[out:json][timeout:12];(node["amenity"="fuel"](around:2500,${aroundStr});node["shop"="tyres"](around:3500,${aroundStr});node["shop"~"^(motorcycle_repair|car_repair)$"](around:3500,${aroundStr}););out 45;`;
+        const query = `[out:json][timeout:14];(node["amenity"="fuel"](around:2500,${aroundStr});way["amenity"="fuel"](around:2500,${aroundStr});node["shop"="tyres"](around:3500,${aroundStr});way["shop"="tyres"](around:3500,${aroundStr});node["shop"~"^(motorcycle_repair|car_repair)$"](around:3500,${aroundStr});way["shop"~"^(motorcycle_repair|car_repair)$"](around:3500,${aroundStr}););out center 60;`;
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 14000);
         const resp = await fetch('https://overpass-api.de/api/interpreter', {
@@ -4712,6 +4717,9 @@ ${trkPoints}
         poiData = nodes;
         let fuelC = 0, tyreC = 0, repC = 0;
         nodes.forEach(n => {
+          const lat = isFinite(n.lat) ? n.lat : (n.center && isFinite(n.center.lat) ? n.center.lat : null);
+          const lon = isFinite(n.lon) ? n.lon : (n.center && isFinite(n.center.lon) ? n.center.lon : null);
+          if (lat === null || lon === null) return;
           const tags = n.tags || {};
           let emoji = '⛽', color = '#dc2626', kind = 'Estación de servicio', wpType = 'combustible';
           if (tags.shop === 'tyres') { emoji = '🛞'; color = '#2563eb'; kind = 'Gomería'; wpType = 'paso'; tyreC++; }
@@ -4737,14 +4745,14 @@ ${trkPoints}
           popBtn.addEventListener('click', () => {
             addWaypoint({
               name,
-              lat: Number(n.lat.toFixed(5)),
-              lng: Number(n.lon.toFixed(5)),
+              lat: Number(lat.toFixed(5)),
+              lng: Number(lon.toFixed(5)),
               type: wpType
             });
             map.closePopup();
           });
           popWrap.appendChild(popBtn);
-          L.marker([n.lat, n.lon], { icon: ic })
+          L.marker([lat, lon], { icon: ic })
             .bindPopup(popWrap)
             .addTo(poiLayer);
         });
