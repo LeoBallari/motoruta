@@ -5819,6 +5819,24 @@ ${trkPoints}
       const sClose = document.getElementById('btnCloseStats');
       if (sClose) sClose.addEventListener('click', () => { sModal.classList.add('hidden'); sModal.classList.remove('flex'); });
       if (sModal) sModal.addEventListener('click', (e) => { if (e.target === sModal) { sModal.classList.add('hidden'); sModal.classList.remove('flex'); } });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && sModal && !sModal.classList.contains('hidden')) {
+          sModal.classList.add('hidden');
+          sModal.classList.remove('flex');
+          return;
+        }
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key || '').toLowerCase() === 'l') {
+          e.preventDefault();
+          if (sModal && !sModal.classList.contains('hidden')) {
+            sModal.classList.add('hidden');
+            sModal.classList.remove('flex');
+          } else {
+            openStatsModal();
+          }
+        }
+      });
 
       const cfgNick = document.getElementById('cfgNickname');
       const openCfgBtn = document.getElementById('btnOpenConfig');
