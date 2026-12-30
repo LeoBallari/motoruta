@@ -635,7 +635,7 @@
               Agregá 2+ puntos
             </span>
           </div>
-          <p class="text-[11px] text-slate-400 truncate">por <span class="text-amber-400 font-semibold">Leandro Ballari</span> <span class="hidden sm:inline">• Puntos ilimitados • Altimetría y exportación</span></p>
+          <p class="text-[11px] text-slate-400 truncate"><span id="welcomeGreeting" class="hidden text-emerald-400 font-semibold mr-1.5"></span>por <span class="text-amber-400 font-semibold">Leandro Ballari</span> <span class="hidden sm:inline">• Puntos ilimitados • Altimetría</span></p>
         </div>
       </div>
 
@@ -1173,6 +1173,14 @@
         </button>
       </div>
       <div class="p-3.5 flex flex-col gap-3 text-slate-700 dark:text-slate-200 overflow-y-auto">
+        <div class="cfg-card flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <div class="font-bold text-xs text-slate-900 dark:text-white">Tu nombre o apodo</div>
+            <div style="font-size:10.5px;color:#64748b;">Aparece en el saludo del título y en el registro del grupo.</div>
+          </div>
+          <input id="cfgNickname" type="text" maxlength="28" placeholder="Ej: Leandro" class="cfg-input" style="max-width:190px;" />
+        </div>
+
         <div id="cfgPreviewSummary" class="cfg-summary"></div>
 
         <div class="cfg-grid">
@@ -1276,6 +1284,29 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Welcome Nickname Modal (primera vez en el dispositivo) -->
+  <div id="welcomeModal" class="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-slate-800 text-white border-b border-amber-500/40">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-400">MotoRuta</div>
+        <h3 class="font-extrabold text-lg leading-tight mt-0.5">¡Bienvenido a MotoRuta!</h3>
+      </div>
+      <form id="welcomeForm" class="p-5 flex flex-col gap-3 text-slate-700 dark:text-slate-200">
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-snug">
+          Ingresá tu nombre o apodo para continuar. Queda guardado en este dispositivo y no te lo vuelve a pedir.
+        </p>
+        <input id="welcomeNicknameInput" type="text" maxlength="28" autocomplete="nickname" required
+          placeholder="Ej: Leandro, Juan, Toti…"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500" />
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-sm transition cursor-pointer">
+          Continuar
+        </button>
+        <p class="text-[10.5px] text-slate-400 text-center">Solo se usa para el saludo y el conteo del grupo.</p>
+      </form>
     </div>
   </div>
 
@@ -5616,9 +5647,45 @@ ${trkPoints}
       });
     });
 
-    // --- Estadísticas anónimas de uso en Firebase (?stats=1 para ver resumen) ---
+    // --- Apodo local y estadísticas de uso en Firebase (?stats=1 para ver resumen) ---
     const DEVICE_ID_KEY = 'motoruta_device_id_v1';
     const VISIT_COUNT_KEY = 'motoruta_visit_count_v1';
+    const FIRST_SEEN_KEY = 'motoruta_first_seen_v1';
+    const NICKNAME_KEY = 'motoruta_nickname_v1';
+
+    function getSavedNickname() {
+      try { return (localStorage.getItem(NICKNAME_KEY) || '').trim(); } catch (e) { return ''; }
+    }
+
+    function applyWelcomeGreeting() {
+      const nick = getSavedNickname();
+      const el = document.getElementById('welcomeGreeting');
+      if (!el) return;
+      if (nick) {
+        el.textContent = `Bienvenido ${nick} a MotoRuta •`;
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+    }
+
+    function detectOsAndBrowser() {
+      const ua = navigator.userAgent || '';
+      let os = 'Otro';
+      if (/Android/i.test(ua)) os = 'Android';
+      else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+      else if (/Windows/i.test(ua)) os = 'Windows';
+      else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+      else if (/Linux/i.test(ua)) os = 'Linux';
+      let br = 'Navegador';
+      if (/Edg\//i.test(ua)) br = 'Edge';
+      else if (/OPR\/|Opera/i.test(ua)) br = 'Opera';
+      else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) br = 'Chrome';
+      else if (/Firefox\//i.test(ua)) br = 'Firefox';
+      else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) br = 'Safari';
+      return `${os} · ${br}`;
+    }
 
     function getOrCreateDeviceId() {
       try {
@@ -5641,23 +5708,33 @@ ${trkPoints}
       }
     }
 
-    async function trackUsagePing() {
+    async function trackUsagePing(countVisit = true) {
       const base = getFirebaseBaseUrl();
       if (!base) return;
       const deviceId = getOrCreateDeviceId();
       if (!deviceId) return;
       let visits = 1;
+      let firstSeen = Date.now();
       try {
-        visits = Math.max(1, (parseInt(localStorage.getItem(VISIT_COUNT_KEY) || '0', 10) || 0) + 1);
+        const storedFirst = parseInt(localStorage.getItem(FIRST_SEEN_KEY) || '0', 10);
+        if (storedFirst > 0) firstSeen = storedFirst;
+        else localStorage.setItem(FIRST_SEEN_KEY, String(firstSeen));
+        const prev = parseInt(localStorage.getItem(VISIT_COUNT_KEY) || '0', 10) || 0;
+        visits = countVisit ? Math.max(1, prev + 1) : Math.max(1, prev);
         localStorage.setItem(VISIT_COUNT_KEY, String(visits));
       } catch (e) {}
       const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
       const isPwa = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
       const payload = {
+        nickname: getSavedNickname() || '',
+        firstSeen,
         lastSeen: Date.now(),
         visits,
         device: isMobile ? 'mobile' : 'desktop',
-        app: isPwa ? 'pwa' : 'web'
+        osBrowser: detectOsAndBrowser(),
+        app: isPwa ? 'pwa' : 'web',
+        screen: `${window.screen ? window.screen.width : 0}×${window.screen ? window.screen.height : 0}`,
+        lastRoute: (state && state.title) ? String(state.title).slice(0, 50) : ''
       };
       try {
         await fetchWithTimeout(`${base}/stats/devices/${deviceId}.json`, 5000, {
@@ -5703,15 +5780,17 @@ ${trkPoints}
           if (r.device === 'mobile') mobileCount++;
           if (r.app === 'pwa') pwaCount++;
         });
-        const listHtml = rows.slice(0, 40).map(r => {
+        const listHtml = rows.slice(0, 60).map(r => {
+          const name = (r.nickname && String(r.nickname).trim()) ? escapeHtml(String(r.nickname).trim()) : `<span style="color:#94a3b8;font-family:monospace;">${escapeHtml(r.id)}</span>`;
           const dt = r.lastSeen ? new Date(Number(r.lastSeen)).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-          const dev = r.device === 'mobile' ? 'Móvil' : 'PC';
+          const sys = r.osBrowser ? escapeHtml(r.osBrowser) : (r.device === 'mobile' ? 'Móvil' : 'PC');
           const app = r.app === 'pwa' ? 'PWA' : 'Web';
+          const route = r.lastRoute ? `<div style="font-size:10px;color:#64748b;">Ruta: ${escapeHtml(r.lastRoute)}</div>` : '';
           return `<tr style="border-bottom:1px solid #e2e8f0;">
-            <td style="padding:5px 6px;font-family:monospace;font-size:10.5px;">${escapeHtml(r.id)}</td>
-            <td style="padding:5px 6px;">${dev} · ${app}</td>
-            <td style="padding:5px 6px;text-align:right;font-weight:700;">${Number(r.visits) || 0}</td>
-            <td style="padding:5px 6px;text-align:right;font-size:10.5px;color:#64748b;">${dt}</td>
+            <td style="padding:6px 7px;font-weight:700;">${name}${route}</td>
+            <td style="padding:6px 7px;font-size:10.5px;">${sys} · ${app}</td>
+            <td style="padding:6px 7px;text-align:right;font-weight:700;">${Number(r.visits) || 0}</td>
+            <td style="padding:6px 7px;text-align:right;font-size:10.5px;color:#64748b;">${dt}</td>
           </tr>`;
         }).join('');
         body.innerHTML = `
@@ -5724,28 +5803,64 @@ ${trkPoints}
           <div style="font-size:11px;color:#64748b;">${mobileCount} móvil · ${rows.length - mobileCount} PC · ${pwaCount} instaladas como app (PWA)</div>
           <div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">
             <table style="width:100%;border-collapse:collapse;font-size:11px;">
-              <thead><tr style="background:#f1f5f9;color:#334155;text-align:left;"><th style="padding:5px 6px;">ID</th><th style="padding:5px 6px;">Tipo</th><th style="padding:5px 6px;text-align:right;">Veces</th><th style="padding:5px 6px;text-align:right;">Última vez</th></tr></thead>
+              <thead><tr style="background:#f1f5f9;color:#334155;text-align:left;"><th style="padding:6px 7px;">Amigo / Ruta</th><th style="padding:6px 7px;">Sistema</th><th style="padding:6px 7px;text-align:right;">Veces</th><th style="padding:6px 7px;text-align:right;">Última vez</th></tr></thead>
               <tbody>${listHtml}</tbody>
             </table>
-          </div>
-          <div style="font-size:10.5px;color:#64748b;">Datos 100% anónimos (sin nombres, correos ni rutas).</div>`;
+          </div>`;
       } catch (e) {
         body.innerHTML = `<div class="text-rose-600 font-semibold">No se pudieron leer las estadísticas. Revisá las reglas de <code>/stats</code> en Firebase.</div>`;
       }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      applyWelcomeGreeting();
+
       const sModal = document.getElementById('statsModal');
       const sClose = document.getElementById('btnCloseStats');
       if (sClose) sClose.addEventListener('click', () => { sModal.classList.add('hidden'); sModal.classList.remove('flex'); });
       if (sModal) sModal.addEventListener('click', (e) => { if (e.target === sModal) { sModal.classList.add('hidden'); sModal.classList.remove('flex'); } });
 
+      const cfgNick = document.getElementById('cfgNickname');
+      const openCfgBtn = document.getElementById('btnOpenConfig');
+      if (openCfgBtn && cfgNick) {
+        openCfgBtn.addEventListener('click', () => { cfgNick.value = getSavedNickname(); });
+      }
+      if (cfgNick) {
+        cfgNick.addEventListener('change', () => {
+          const val = cfgNick.value.trim().slice(0, 28);
+          try { if (val) localStorage.setItem(NICKNAME_KEY, val); } catch (e) {}
+          applyWelcomeGreeting();
+          trackUsagePing(false);
+        });
+      }
+
+      const wModal = document.getElementById('welcomeModal');
+      const wForm = document.getElementById('welcomeForm');
+      const wInput = document.getElementById('welcomeNicknameInput');
+      if (wForm && wInput && wModal) {
+        wForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const nick = wInput.value.trim().slice(0, 28);
+          if (!nick) { wInput.focus(); return; }
+          try { localStorage.setItem(NICKNAME_KEY, nick); } catch (err) {}
+          wModal.classList.add('hidden');
+          wModal.classList.remove('flex');
+          applyWelcomeGreeting();
+          showToast(`¡Bienvenido ${nick} a MotoRuta!`, 'ok');
+          trackUsagePing(true);
+        });
+      }
+
       let wantsStats = false;
       try { wantsStats = new URLSearchParams(window.location.search).get('stats') === '1'; } catch (e) {}
       if (wantsStats) {
         openStatsModal();
+      } else if (!getSavedNickname() && wModal) {
+        wModal.classList.remove('hidden');
+        wModal.classList.add('flex');
+        setTimeout(() => { if (wInput) wInput.focus(); }, 120);
       } else {
-        trackUsagePing();
+        trackUsagePing(true);
       }
     });
 </script>
