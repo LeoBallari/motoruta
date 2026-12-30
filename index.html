@@ -1473,7 +1473,7 @@
               <li><strong>Rutas guardadas:</strong> al guardar una ruta que ya existe te pregunta si querés <strong>Actualizar</strong> o <strong>Guardar como nueva</strong>.</li>
               <li><strong>Deshacer / Rehacer:</strong> botones flotantes <strong>↶ / ↷</strong> arriba a la derecha del mapa (y en <strong>Puntos</strong>), o atajos <strong>Ctrl/⌘+Z</strong> y <strong>Ctrl/⌘+Shift+Z</strong>.</li>
               <li><strong>Pestaña Plan:</strong> resumen visual del presupuesto en USD en vivo y desglose de gastos y combustible por país.</li>
-              <li><strong>Comunidad (en Rutas):</strong> mirá y cargá rutas aprobadas para el grupo, o copialas a <strong>Mis rutas</strong> para editarlas.</li>
+              <li><strong>Comunidad (en Rutas):</strong> mirá y cargá rutas aprobadas para el grupo, copialas a <strong>Mis rutas</strong> y, si tienen álbum asociado, abrí <strong>📷 Fotos</strong>.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Config (USD):</strong> configurá consumo (<code>km/L</code>), tanque, alojamiento, comidas, ocio, peajes, imprevistos y nafta por país (USD/L).</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día, gastos estimados en USD (combustible por país) y mapa real embebido para WhatsApp.</li>
@@ -6166,6 +6166,17 @@ ${trkPoints}
       }
     }
 
+    function safeHttpUrl(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      try {
+        const u = new URL(s);
+        return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+      } catch (e) {
+        return '';
+      }
+    }
+
     async function fetchCommunityRoutes(forceToast = false) {
       const base = getFirebaseBaseUrl();
       if (!base) return;
@@ -6190,6 +6201,7 @@ ${trkPoints}
                 ...dec,
                 distanceKm: Number(obj.km) || 0,
                 author: typeof obj.author === 'string' ? obj.author : '',
+                photosUrl: safeHttpUrl(obj.photosUrl),
                 publishedAt: Number(obj.publishedAt) || 0
               };
             })
@@ -6227,15 +6239,21 @@ ${trkPoints}
                 <div class="text-[11px] text-slate-500 dark:text-slate-400">${(r.waypoints || []).length} puntos • ${kmTxt}${authorTxt}</div>
               </div>
             </div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" data-comm-action="load" data-id="${escapeHtml(r.id)}"
-                class="flex-1 text-xs font-bold py-1.5 px-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:opacity-90 transition cursor-pointer">
+                class="flex-1 text-xs font-bold py-1.5 px-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:opacity-90 transition cursor-pointer" style="white-space:nowrap;">
                 Cargar
               </button>
               <button type="button" data-comm-action="copy" data-id="${escapeHtml(r.id)}"
-                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition cursor-pointer">
+                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition cursor-pointer" style="white-space:nowrap;">
                 Copiar a Mis rutas
               </button>
+              ${r.photosUrl ? `<a href="${escapeHtml(r.photosUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir fotos de este viaje"
+                style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:6px 10px;border-radius:8px;background:#fef3c7;color:#92400e;text-decoration:none;white-space:nowrap;">
+                📷 Fotos
+              </a>` : ''}
+              ${isAdmin ? `<button type="button" data-comm-action="photos" data-id="${escapeHtml(r.id)}" title="Agregar o editar link de fotos (Admin)"
+                style="font-size:12px;font-weight:600;padding:6px 8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;cursor:pointer;white-space:nowrap;">${r.photosUrl ? '✎ Fotos' : '+ Fotos'}</button>` : ''}
               ${isAdmin ? `<button type="button" data-comm-action="del" data-id="${escapeHtml(r.id)}" title="Eliminar de Comunidad"
                 class="text-xs font-semibold py-1.5 px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition cursor-pointer">✕</button>` : ''}
             </div>
@@ -6251,9 +6269,15 @@ ${trkPoints}
       const base = getFirebaseBaseUrl();
       if (!base) return;
       const suggested = prompt('¿Quién propuso esta ruta? (opcional, ej: Juan):', '') || '';
+      const rawPhotos = prompt('Link de fotos de este viaje (opcional, ej: carpeta de MEGA o https://leoballari.github.io/viajes/):', '') || '';
+      const photosUrl = safeHttpUrl(rawPhotos);
+      if (rawPhotos.trim() && !photosUrl) {
+        showToast('Link de fotos ignorado (debe empezar con https://)', 'warn');
+      }
       const compact = buildCompactRouteObject(routeObj);
       compact.km = Math.round(Number(routeObj.distanceKm || 0) * 10) / 10;
       compact.author = suggested.trim().slice(0, 32);
+      if (photosUrl) compact.photosUrl = photosUrl;
       compact.publishedAt = Date.now();
       const cid = generateShortRouteId(8);
       try {
@@ -6268,6 +6292,35 @@ ${trkPoints}
         await fetchCommunityRoutes(false);
       } catch (e) {
         showToast('Error al publicar en Comunidad. Revisá las reglas de Firebase.', 'err');
+      }
+    }
+
+    async function updateCommunityPhotosUrl(cid, currentUrl) {
+      if (!isAdminAuthenticated()) return;
+      const base = getFirebaseBaseUrl();
+      if (!base) return;
+      const raw = prompt('Link de fotos para esta ruta (dejá vacío para quitarlo):', currentUrl || '');
+      if (raw === null) return;
+      const trimmed = raw.trim();
+      const photosUrl = trimmed ? safeHttpUrl(trimmed) : '';
+      if (trimmed && !photosUrl) {
+        showToast('El link debe empezar con https:// o http://', 'warn');
+        return;
+      }
+      try {
+        const token = await adminUser.getIdToken();
+        const resp = await fetchWithTimeout(`${base}/community/${encodeURIComponent(cid)}.json?auth=${encodeURIComponent(token)}`, 7000, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ photosUrl: photosUrl || null })
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const item = communityRoutesCache.find(r => r.id === cid);
+        if (item) item.photosUrl = photosUrl;
+        renderCommunityRoutesList();
+        showToast(photosUrl ? 'Link de fotos guardado' : 'Link de fotos eliminado', 'ok');
+      } catch (e) {
+        showToast('No se pudo guardar el link de fotos', 'err');
       }
     }
 
@@ -6355,6 +6408,8 @@ ${trkPoints}
           persistSavedLibrary(lib);
           renderSavedRoutesList();
           showToast(`"${found.title}" copiada a Mis rutas`, 'ok');
+        } else if (action === 'photos') {
+          updateCommunityPhotosUrl(id, found.photosUrl || '');
         } else if (action === 'del') {
           if (!confirmTap(btn)) return;
           deleteCommunityRoute(id);
