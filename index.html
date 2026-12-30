@@ -1441,7 +1441,7 @@
     // Ejemplo: 'https://motoruta-xxxx-default-rtdb.firebaseio.com' (sin barra al final)
     const FIREBASE_DB_URL = 'https://motoruta-links-default-rtdb.firebaseio.com';
     // Solo para modo Admin de Comunidad (publicar / borrar rutas en /community)
-    const FIREBASE_API_KEY = ''; // Pegar apiKey desde Firebase Console → Configuración del proyecto
+    const FIREBASE_API_KEY = 'AIzaSyDBpHg2CjYJU4rLx-Yaacdb97OGGBPxKkc';
     const FIREBASE_AUTH_DOMAIN = 'motoruta-links.firebaseapp.com';
     const ADMIN_UID = ''; // Pegar tu UID desde Firebase Console → Authentication → Users
 
@@ -5960,7 +5960,7 @@ ${trkPoints}
     }
 
     async function ensureFirebaseAuth() {
-      if (!isAdminConfigured()) return null;
+      if (!String(FIREBASE_API_KEY || '').trim()) return null;
       if (fbAuthInstance) return fbAuthInstance;
       if (fbAuthReadyPromise) return fbAuthReadyPromise;
       fbAuthReadyPromise = (async () => {
@@ -6030,8 +6030,32 @@ ${trkPoints}
     function renderAdminBarInStats() {
       const box = document.getElementById('statsAdminBar');
       if (!box) return;
-      if (!isAdminConfigured()) {
-        box.innerHTML = `<div style="font-size:11px;color:#64748b;">Modo Admin de Comunidad pendiente: completá <code>FIREBASE_API_KEY</code> y <code>ADMIN_UID</code> en <code>index.html</code>.</div>`;
+      if (!String(FIREBASE_API_KEY || '').trim()) {
+        box.innerHTML = `<div style="font-size:11px;color:#64748b;">Modo Admin pendiente: completá <code>FIREBASE_API_KEY</code> en <code>index.html</code>.</div>`;
+        return;
+      }
+      if (!String(ADMIN_UID || '').trim()) {
+        box.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#b45309;font-weight:600;">Falta pegar <code>ADMIN_UID</code>. Iniciá sesión una vez para obtenerlo:</span>
+            <button id="btnAdminGetUid" type="button" style="font-size:11px;font-weight:700;padding:5px 10px;border-radius:8px;border:none;background:#0f172a;color:#fbbf24;cursor:pointer;">Obtener mi UID (Google)</button>
+          </div>
+          <div id="adminUidPreview" style="margin-top:6px;font-size:11px;color:#0f172a;word-break:break-all;"></div>`;
+        const b = document.getElementById('btnAdminGetUid');
+        if (b) b.addEventListener('click', async () => {
+          try {
+            const auth = await ensureFirebaseAuth();
+            const res = await auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider());
+            const uid = res?.user?.uid || '';
+            const out = document.getElementById('adminUidPreview');
+            if (out && uid) {
+              out.innerHTML = `Tu UID es: <code style="background:#fef3c7;padding:2px 6px;border-radius:4px;font-weight:700;user-select:all;">${escapeHtml(uid)}</code>`;
+            }
+            if (uid) showToast('UID obtenido. Copialo para ADMIN_UID', 'ok');
+          } catch (e) {
+            showToast('No se pudo obtener el UID. Revisá Dominios autorizados en Firebase', 'warn');
+          }
+        });
         return;
       }
       if (isAdminAuthenticated()) {
