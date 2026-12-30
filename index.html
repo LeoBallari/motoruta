@@ -1189,6 +1189,33 @@
     </div>
   </div>
 
+  <!-- Save Choice Modal: Actualizar o Guardar como nueva -->
+  <div id="saveChoiceModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
+        <span class="font-bold text-sm">Guardar ruta</span>
+        <button id="btnCancelSaveChoice" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300" title="Cancelar">✕</button>
+      </div>
+      <div class="p-4 flex flex-col gap-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+        <p class="leading-snug">Esta ruta ya existe en <strong>Rutas</strong> como <strong id="saveChoiceTitle"></strong>. ¿Qué querés hacer?</p>
+        <div class="flex flex-col gap-2">
+          <button id="btnSaveChoiceUpdate" type="button"
+            class="w-full py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition cursor-pointer">
+            Actualizar la ruta existente
+          </button>
+          <button id="btnSaveChoiceNew" type="button"
+            class="w-full py-2.5 px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-semibold text-xs transition cursor-pointer">
+            Guardar como una nueva copia
+          </button>
+          <button id="btnSaveChoiceCancel" type="button"
+            class="w-full py-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 transition cursor-pointer">
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Quick Help Modal -->
   <div id="helpModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full help-dialog flex flex-col overflow-hidden">
@@ -1248,6 +1275,7 @@
             <div class="font-bold text-slate-900 dark:text-white mb-1">Guardar y compartir</div>
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li><strong>Compartir:</strong> reúne las 3 opciones en un solo lugar — <strong>Enlace corto</strong> (WhatsApp, <code>?id=...</code> o <code>?r=z...</code>), <strong>.JSON</strong> (respaldo) y <strong>.GPX</strong> (GPS de moto).</li>
+              <li><strong>Rutas guardadas:</strong> al guardar una ruta que ya existe te pregunta si querés <strong>Actualizar</strong> o <strong>Guardar como nueva</strong>.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Config (USD):</strong> configurá consumo (<code>km/L</code>), tanque, alojamiento, comidas, ocio, peajes, imprevistos y nafta por país (USD/L).</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día, gastos estimados en USD (combustible por país) y mapa real embebido para WhatsApp.</li>
@@ -1401,6 +1429,7 @@
     let state = {
       title: 'Mi recorrido en moto',
       notes: '',
+      activeLibraryId: null,
       waypoints: [],
       moto: { avgSpeedKmh: 85, kmPerLiter: 22, tankLiters: 14 },
       budget: createDefaultBudget(),
@@ -1485,6 +1514,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
           title: state.title,
+          activeLibraryId: state.activeLibraryId || null,
           notes: state.notes,
           waypoints: state.waypoints,
           moto: state.moto,
@@ -1510,6 +1540,7 @@
         if (parsed && Array.isArray(parsed.waypoints)) {
           state.title = typeof parsed.title === 'string' ? parsed.title : state.title;
           state.notes = typeof parsed.notes === 'string' ? parsed.notes : state.notes;
+          state.activeLibraryId = typeof parsed.activeLibraryId === 'string' ? parsed.activeLibraryId : null;
           state.waypoints = parsed.waypoints.filter(w => isFinite(w.lat) && isFinite(w.lng));
           if (parsed.activeLayer && TILE_LAYERS[parsed.activeLayer]) state.activeLayer = parsed.activeLayer;
           if (isFinite(parsed.stopIntervalKm) && parsed.stopIntervalKm >= 50) state.stopIntervalKm = Math.min(1000, Number(parsed.stopIntervalKm));
@@ -2788,14 +2819,11 @@
       }
     }
 
-    function saveCurrentRouteToLibrary() {
-      if (state.waypoints.length === 0) {
-        showToast('Agregá al menos 1 punto antes de guardar', 'warn');
-        return;
-      }
-      const lib = loadSavedLibrary();
-      const entry = {
-        id: 'route_' + Date.now(),
+    let pendingSaveTargetId = null;
+
+    function buildLibraryEntry(existingId) {
+      return {
+        id: existingId || ('route_' + Date.now()),
         title: (state.title || 'Recorrido sin título').trim(),
         notes: state.notes || '',
         moto: { ...state.moto },
@@ -2805,10 +2833,58 @@
         waypoints: state.waypoints.map(w => ({ ...w })),
         savedAt: new Date().toISOString()
       };
+    }
+
+    function commitSaveRouteToLibrary(mode) {
+      const lib = loadSavedLibrary();
+      if (mode === 'update' && pendingSaveTargetId) {
+        const idx = lib.findIndex(r => r.id === pendingSaveTargetId);
+        if (idx !== -1) {
+          const updated = buildLibraryEntry(pendingSaveTargetId);
+          lib[idx] = updated;
+          persistSavedLibrary(lib);
+          state.activeLibraryId = updated.id;
+          saveState();
+          renderSavedRoutesList();
+          showToast(`"${updated.title}" actualizada en Mis Rutas`, 'ok');
+          return;
+        }
+      }
+      const entry = buildLibraryEntry(null);
       lib.unshift(entry);
       persistSavedLibrary(lib);
+      state.activeLibraryId = entry.id;
+      saveState();
       renderSavedRoutesList();
       showToast(`"${entry.title}" guardado en Mis Rutas`, 'ok');
+    }
+
+    function closeSaveChoiceModal() {
+      const m = document.getElementById('saveChoiceModal');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      pendingSaveTargetId = null;
+    }
+
+    function saveCurrentRouteToLibrary() {
+      if (state.waypoints.length === 0) {
+        showToast('Agregá al menos 1 punto antes de guardar', 'warn');
+        return;
+      }
+      const lib = loadSavedLibrary();
+      const titleKey = (state.title || '').trim().toLowerCase();
+      let existing = state.activeLibraryId ? lib.find(r => r.id === state.activeLibraryId) : null;
+      if (!existing && titleKey) {
+        existing = lib.find(r => String(r.title || '').trim().toLowerCase() === titleKey) || null;
+      }
+      if (!existing) {
+        commitSaveRouteToLibrary('new');
+        return;
+      }
+      pendingSaveTargetId = existing.id;
+      const titleEl = document.getElementById('saveChoiceTitle');
+      if (titleEl) titleEl.textContent = `"${existing.title}"`;
+      const m = document.getElementById('saveChoiceModal');
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
     }
 
     function renderSavedRoutesList() {
@@ -3149,6 +3225,7 @@
         }
         state.title = loaded.title;
         state.notes = loaded.notes;
+        state.activeLibraryId = null;
         if (loaded.tripStartDate !== undefined) state.tripStartDate = loaded.tripStartDate;
         state.activeLayer = loaded.activeLayer;
         state.moto = loaded.moto;
@@ -4042,10 +4119,21 @@ ${trkPoints}
 
       // Saved Routes Library
       document.getElementById('btnSaveToLibrary').addEventListener('click', saveCurrentRouteToLibrary);
+      const scModal = document.getElementById('saveChoiceModal');
+      const scUpdate = document.getElementById('btnSaveChoiceUpdate');
+      const scNew = document.getElementById('btnSaveChoiceNew');
+      const scCancel = document.getElementById('btnSaveChoiceCancel');
+      const scClose = document.getElementById('btnCancelSaveChoice');
+      if (scUpdate) scUpdate.addEventListener('click', () => { commitSaveRouteToLibrary('update'); closeSaveChoiceModal(); });
+      if (scNew) scNew.addEventListener('click', () => { commitSaveRouteToLibrary('new'); closeSaveChoiceModal(); });
+      if (scCancel) scCancel.addEventListener('click', closeSaveChoiceModal);
+      if (scClose) scClose.addEventListener('click', closeSaveChoiceModal);
+      if (scModal) scModal.addEventListener('click', (e) => { if (e.target === scModal) closeSaveChoiceModal(); });
       document.getElementById('btnNewRoute').addEventListener('click', (e) => {
         if (state.waypoints.length && !confirmTap(e.currentTarget)) return;
         state.title = 'Nuevo recorrido';
         state.notes = '';
+        state.activeLibraryId = null;
         state.tripStartDate = '';
         state.waypoints = [];
         state.routeCoords = [];
@@ -4069,6 +4157,7 @@ ${trkPoints}
         const found = lib.find(r => r.id === id);
         if (!found) return;
         if (action === 'load') {
+          state.activeLibraryId = found.id;
           state.title = found.title;
           state.notes = found.notes || '';
           state.tripStartDate = typeof found.tripStartDate === 'string' ? found.tripStartDate : '';
@@ -4097,6 +4186,7 @@ ${trkPoints}
           showToast('Copia auxiliar creada', 'ok');
         } else if (action === 'del') {
           if (!confirmTap(btn)) return;
+          if (state.activeLibraryId === id) { state.activeLibraryId = null; saveState(); }
           persistSavedLibrary(lib.filter(r => r.id !== id));
           renderSavedRoutesList();
           showToast('Ruta eliminada', 'info');
