@@ -520,6 +520,24 @@
     }
     .plan-cta-btn:hover { opacity: 0.92; }
     .plan-detail-wrap > div { margin-top: 0 !important; }
+    .rutas-seg {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      padding: 4px; border-radius: 0.75rem;
+      background: #f1f5f9; border: 1px solid #e2e8f0;
+    }
+    html.dark .rutas-seg { background: #1e293b; border-color: #334155; }
+    .rutas-seg-btn {
+      padding: 0.42rem 0.5rem; border-radius: 0.55rem;
+      font-size: 0.73rem; font-weight: 700; color: #64748b;
+      background: transparent; border: none; cursor: pointer;
+      transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+    }
+    html.dark .rutas-seg-btn { color: #94a3b8; }
+    .rutas-seg-btn.active {
+      background: #ffffff; color: #0f172a;
+      box-shadow: 0 1px 3px rgba(15,23,42,0.12);
+    }
+    html.dark .rutas-seg-btn.active { background: #0f172a; color: #f8fafc; }
     .route-thumb-wrap {
       width: 78px; height: 54px; flex-shrink: 0; border-radius: 0.6rem; overflow: hidden;
       border: 1px solid #cbd5e1; background: #f1f5f9;
@@ -781,24 +799,42 @@
           </div>
         </div>
 
-        <!-- Tab 2: Saved Routes Library -->
+        <!-- Tab 2: Saved Routes Library (Mis rutas + Comunidad) -->
         <div id="tab-rutas" class="p-3 hidden flex-col gap-3">
-          <div class="flex gap-2">
-            <button id="btnSaveToLibrary" type="button"
-              class="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold py-2.5 px-3 rounded-xl transition shadow-sm">
-              <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
-              <span>Guardar ruta actual</span>
-            </button>
-            <button id="btnNewRoute" type="button" title="Empezar una ruta nueva vacía"
-              class="inline-flex items-center justify-center gap-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold py-2.5 px-3 rounded-xl transition">
-              <i data-lucide="file-plus" class="w-4 h-4"></i>
-              <span>Nueva</span>
-            </button>
+          <div class="rutas-seg" role="tablist" aria-label="Tipo de rutas">
+            <button id="btnRutasLocal" type="button" class="rutas-seg-btn active" role="tab" aria-selected="true">Mis rutas (<span id="savedCountLocalPill">0</span>)</button>
+            <button id="btnRutasCommunity" type="button" class="rutas-seg-btn" role="tab" aria-selected="false">Comunidad (<span id="communityCountPill">0</span>)</button>
           </div>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-            Guardá tu recorrido principal y creá variantes o recorridos auxiliares durante el viaje. Se almacenan en tu navegador (localStorage).
-          </p>
-          <div id="savedRoutesList" class="flex flex-col gap-2 saved-routes-list pr-1 scrollbar-thin"></div>
+
+          <div id="rutasLocalPane" class="flex flex-col gap-2.5">
+            <div class="flex gap-2">
+              <button id="btnSaveToLibrary" type="button"
+                class="flex-1 inline-flex items-center justify-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold py-2.5 px-3 rounded-xl transition shadow-sm">
+                <i data-lucide="bookmark-plus" class="w-4 h-4"></i>
+                <span>Guardar ruta actual</span>
+              </button>
+              <button id="btnNewRoute" type="button" title="Empezar una ruta nueva vacía"
+                class="inline-flex items-center justify-center gap-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold py-2.5 px-3 rounded-xl transition">
+                <i data-lucide="file-plus" class="w-4 h-4"></i>
+                <span>Nueva</span>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+              Guardá tus recorridos locales y creá variantes con <strong>Auxiliar</strong>. Se almacenan en este dispositivo.
+            </p>
+            <div id="savedRoutesList" class="flex flex-col gap-2 saved-routes-list pr-1 scrollbar-thin"></div>
+          </div>
+
+          <div id="rutasCommunityPane" class="hidden flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Rutas curadas para el grupo (solo lectura).</span>
+              <button id="btnRefreshCommunity" type="button" title="Actualizar lista"
+                class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer">
+                ↻ Actualizar
+              </button>
+            </div>
+            <div id="communityRoutesList" class="flex flex-col gap-2 saved-routes-list pr-1 scrollbar-thin"></div>
+          </div>
         </div>
 
         <!-- Tab 3: Plan del viaje (USD live) -->
@@ -1385,6 +1421,7 @@
               <li><strong>Rutas guardadas:</strong> al guardar una ruta que ya existe te pregunta si querés <strong>Actualizar</strong> o <strong>Guardar como nueva</strong>.</li>
               <li><strong>Deshacer / Rehacer:</strong> botones <strong>↶ / ↷</strong> o atajos <strong>Ctrl/⌘+Z</strong> y <strong>Ctrl/⌘+Shift+Z</strong>.</li>
               <li><strong>Pestaña Plan:</strong> resumen visual del presupuesto en USD en vivo y desglose de gastos y combustible por país.</li>
+              <li><strong>Comunidad (en Rutas):</strong> mirá y cargá rutas aprobadas para el grupo, o copialas a <strong>Mis rutas</strong> para editarlas.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
               <li><strong>Config (USD):</strong> configurá consumo (<code>km/L</code>), tanque, alojamiento, comidas, ocio, peajes, imprevistos y nafta por país (USD/L).</li>
               <li><strong>Informe / GPX / .JSON:</strong> itinerario día por día, gastos estimados en USD (combustible por país) y mapa real embebido para WhatsApp.</li>
@@ -1403,6 +1440,10 @@
     // Opcional: pegá tu URL de Firebase Realtime Database para enlaces ultracortos (?id=abc1234)
     // Ejemplo: 'https://motoruta-xxxx-default-rtdb.firebaseio.com' (sin barra al final)
     const FIREBASE_DB_URL = 'https://motoruta-links-default-rtdb.firebaseio.com';
+    // Solo para modo Admin de Comunidad (publicar / borrar rutas en /community)
+    const FIREBASE_API_KEY = ''; // Pegar apiKey desde Firebase Console → Configuración del proyecto
+    const FIREBASE_AUTH_DOMAIN = 'motoruta-links.firebaseapp.com';
+    const ADMIN_UID = ''; // Pegar tu UID desde Firebase Console → Authentication → Users
 
     const WP_TYPES = {
       inicio:      { label: 'Inicio',      color: '#10b981' },
@@ -3004,6 +3045,8 @@
       const lib = loadSavedLibrary();
       const countEl = document.getElementById('savedCountTab');
       if (countEl) countEl.textContent = lib.length;
+      const pillEl = document.getElementById('savedCountLocalPill');
+      if (pillEl) pillEl.textContent = lib.length;
       const list = document.getElementById('savedRoutesList');
       if (!list) return;
       if (lib.length === 0) {
@@ -3038,6 +3081,10 @@
                 class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600 transition">
                 Auxiliar
               </button>
+              ${(typeof isAdminAuthenticated === 'function' && isAdminAuthenticated()) ? `<button type="button" data-lib-action="publish" data-id="${r.id}" title="Publicar en Comunidad (Admin)"
+                class="text-xs font-semibold py-1.5 px-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition">
+                Publicar
+              </button>` : ''}
               <button type="button" data-lib-action="del" data-id="${r.id}" title="Eliminar"
                 class="text-xs font-semibold py-1.5 px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition">
                 ✕
@@ -4306,6 +4353,8 @@ ${trkPoints}
           persistSavedLibrary(lib);
           renderSavedRoutesList();
           showToast('Copia auxiliar creada', 'ok');
+        } else if (action === 'publish') {
+          if (typeof publishRouteToCommunity === 'function') publishRouteToCommunity(found);
         } else if (action === 'del') {
           if (!confirmTap(btn)) return;
           if (state.activeLibraryId === id) { state.activeLibraryId = null; saveState(); }
@@ -5880,6 +5929,331 @@ ${trkPoints}
       } else {
         trackUsagePing(true);
       }
+    });
+
+    // --- Comunidad curada (lectura pública, publicación/borrado exclusivo Admin via Firebase Auth) ---
+    const ADMIN_HINT_KEY = 'motoruta_admin_hint_v1';
+    let fbAuthInstance = null;
+    let fbAuthReadyPromise = null;
+    let adminUser = null;
+    let communityRoutesCache = [];
+    let communityLoadedOnce = false;
+
+    function isAdminConfigured() {
+      return Boolean(String(FIREBASE_API_KEY || '').trim() && String(ADMIN_UID || '').trim());
+    }
+
+    function isAdminAuthenticated() {
+      return Boolean(adminUser && ADMIN_UID && adminUser.uid === ADMIN_UID);
+    }
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        if (document.querySelector(`script[src="${src}"]`)) return resolve();
+        const sc = document.createElement('script');
+        sc.src = src;
+        sc.async = true;
+        sc.onload = resolve;
+        sc.onerror = () => reject(new Error('No se pudo cargar ' + src));
+        document.head.appendChild(sc);
+      });
+    }
+
+    async function ensureFirebaseAuth() {
+      if (!isAdminConfigured()) return null;
+      if (fbAuthInstance) return fbAuthInstance;
+      if (fbAuthReadyPromise) return fbAuthReadyPromise;
+      fbAuthReadyPromise = (async () => {
+        await loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
+        await loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');
+        if (!window.firebase.apps.length) {
+          window.firebase.initializeApp({
+            apiKey: FIREBASE_API_KEY,
+            authDomain: FIREBASE_AUTH_DOMAIN,
+            databaseURL: getFirebaseBaseUrl()
+          });
+        }
+        fbAuthInstance = window.firebase.auth();
+        fbAuthInstance.onAuthStateChanged((user) => {
+          if (user && user.uid === ADMIN_UID) {
+            adminUser = user;
+            try { localStorage.setItem(ADMIN_HINT_KEY, '1'); } catch (e) {}
+          } else {
+            adminUser = null;
+          }
+          renderSavedRoutesList();
+          renderCommunityRoutesList();
+          renderAdminBarInStats();
+        });
+        return fbAuthInstance;
+      })();
+      return fbAuthReadyPromise;
+    }
+
+    async function adminSignInGoogle() {
+      if (!isAdminConfigured()) {
+        showToast('Primero pegá FIREBASE_API_KEY y ADMIN_UID en el código', 'warn');
+        return;
+      }
+      try {
+        const auth = await ensureFirebaseAuth();
+        const provider = new window.firebase.auth.GoogleAuthProvider();
+        const res = await auth.signInWithPopup(provider);
+        if (!res.user || res.user.uid !== ADMIN_UID) {
+          await auth.signOut();
+          showToast('Esta cuenta no tiene permisos de administrador', 'err');
+          return;
+        }
+        adminUser = res.user;
+        try { localStorage.setItem(ADMIN_HINT_KEY, '1'); } catch (e) {}
+        showToast('Modo Admin activo', 'ok');
+        renderSavedRoutesList();
+        renderCommunityRoutesList();
+        renderAdminBarInStats();
+      } catch (e) {
+        showToast('No se pudo iniciar sesión como Admin', 'warn');
+      }
+    }
+
+    async function adminSignOut() {
+      try {
+        if (fbAuthInstance) await fbAuthInstance.signOut();
+        adminUser = null;
+        localStorage.removeItem(ADMIN_HINT_KEY);
+      } catch (e) {}
+      renderSavedRoutesList();
+      renderCommunityRoutesList();
+      renderAdminBarInStats();
+      showToast('Sesión de Admin cerrada', 'info');
+    }
+
+    function renderAdminBarInStats() {
+      const box = document.getElementById('statsAdminBar');
+      if (!box) return;
+      if (!isAdminConfigured()) {
+        box.innerHTML = `<div style="font-size:11px;color:#64748b;">Modo Admin de Comunidad pendiente: completá <code>FIREBASE_API_KEY</code> y <code>ADMIN_UID</code> en <code>index.html</code>.</div>`;
+        return;
+      }
+      if (isAdminAuthenticated()) {
+        box.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11.5px;font-weight:700;color:#059669;">Admin activo: ${escapeHtml(adminUser.email || 'OK')}</span>
+            <button id="btnAdminLogout" type="button" style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;cursor:pointer;">Cerrar sesión</button>
+          </div>`;
+        const out = document.getElementById('btnAdminLogout');
+        if (out) out.addEventListener('click', adminSignOut);
+      } else {
+        box.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#64748b;">¿Querés publicar o borrar en Comunidad?</span>
+            <button id="btnAdminLogin" type="button" style="font-size:11px;font-weight:700;padding:5px 10px;border-radius:8px;border:none;background:#0f172a;color:#fbbf24;cursor:pointer;">Entrar Admin (Google)</button>
+          </div>`;
+        const btn = document.getElementById('btnAdminLogin');
+        if (btn) btn.addEventListener('click', adminSignInGoogle);
+      }
+    }
+
+    async function fetchCommunityRoutes(forceToast = false) {
+      const base = getFirebaseBaseUrl();
+      if (!base) return;
+      const list = document.getElementById('communityRoutesList');
+      if (list && !communityLoadedOnce) {
+        list.innerHTML = '<div class="text-center py-6 text-xs text-slate-500">Cargando rutas de la comunidad…</div>';
+      }
+      try {
+        const resp = await fetchWithTimeout(`${base}/community.json`, 7000);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        communityLoadedOnce = true;
+        if (!data || typeof data !== 'object') {
+          communityRoutesCache = [];
+        } else {
+          communityRoutesCache = Object.entries(data)
+            .map(([id, obj]) => {
+              const dec = decodeCompactRouteObject(obj);
+              if (!dec) return null;
+              return {
+                id,
+                ...dec,
+                distanceKm: Number(obj.km) || 0,
+                author: typeof obj.author === 'string' ? obj.author : '',
+                publishedAt: Number(obj.publishedAt) || 0
+              };
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.publishedAt - a.publishedAt);
+        }
+        renderCommunityRoutesList();
+        if (forceToast) showToast(`Comunidad actualizada (${communityRoutesCache.length})`, 'ok');
+      } catch (e) {
+        if (list) list.innerHTML = '<div class="text-center py-6 text-xs text-rose-600">No se pudo cargar Comunidad. Verificá las reglas de <code>/community</code> en Firebase.</div>';
+      }
+    }
+
+    function renderCommunityRoutesList() {
+      const pill = document.getElementById('communityCountPill');
+      if (pill) pill.textContent = communityRoutesCache.length;
+      const list = document.getElementById('communityRoutesList');
+      if (!list) return;
+      if (communityRoutesCache.length === 0) {
+        list.innerHTML = `<div class="text-center py-8 px-3 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-xs text-slate-500 dark:text-slate-400">
+          Todavía no hay rutas publicadas en Comunidad.
+        </div>`;
+        return;
+      }
+      const isAdmin = isAdminAuthenticated();
+      list.innerHTML = communityRoutesCache.map(r => {
+        const kmTxt = r.distanceKm > 0 ? `${r.distanceKm.toFixed(r.distanceKm >= 100 ? 0 : 1)} km` : '—';
+        const authorTxt = r.author ? ` • Sugerida por ${escapeHtml(r.author)}` : '';
+        return `
+          <div class="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 flex flex-col gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="route-thumb-wrap">${buildRouteThumbSvg(r.waypoints || [])}</div>
+              <div class="min-w-0 flex-1">
+                <div class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(r.title)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${(r.waypoints || []).length} puntos • ${kmTxt}${authorTxt}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-comm-action="load" data-id="${escapeHtml(r.id)}"
+                class="flex-1 text-xs font-bold py-1.5 px-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:opacity-90 transition cursor-pointer">
+                Cargar
+              </button>
+              <button type="button" data-comm-action="copy" data-id="${escapeHtml(r.id)}"
+                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 transition cursor-pointer">
+                Copiar a Mis rutas
+              </button>
+              ${isAdmin ? `<button type="button" data-comm-action="del" data-id="${escapeHtml(r.id)}" title="Eliminar de Comunidad"
+                class="text-xs font-semibold py-1.5 px-2.5 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition cursor-pointer">✕</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function publishRouteToCommunity(routeObj) {
+      if (!isAdminAuthenticated()) {
+        showToast('Iniciá sesión como Admin desde Ctrl+Shift+L / ?stats=1', 'warn');
+        return;
+      }
+      const base = getFirebaseBaseUrl();
+      if (!base) return;
+      const suggested = prompt('¿Quién propuso esta ruta? (opcional, ej: Juan):', '') || '';
+      const compact = buildCompactRouteObject(routeObj);
+      compact.km = Math.round(Number(routeObj.distanceKm || 0) * 10) / 10;
+      compact.author = suggested.trim().slice(0, 32);
+      compact.publishedAt = Date.now();
+      const cid = generateShortRouteId(8);
+      try {
+        const token = await adminUser.getIdToken();
+        const resp = await fetchWithTimeout(`${base}/community/${cid}.json?auth=${encodeURIComponent(token)}`, 7000, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(compact)
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        showToast(`"${routeObj.title}" publicada en Comunidad`, 'ok');
+        await fetchCommunityRoutes(false);
+      } catch (e) {
+        showToast('Error al publicar en Comunidad. Revisá las reglas de Firebase.', 'err');
+      }
+    }
+
+    async function deleteCommunityRoute(cid) {
+      if (!isAdminAuthenticated()) return;
+      const base = getFirebaseBaseUrl();
+      if (!base) return;
+      try {
+        const token = await adminUser.getIdToken();
+        const resp = await fetchWithTimeout(`${base}/community/${encodeURIComponent(cid)}.json?auth=${encodeURIComponent(token)}`, 6000, {
+          method: 'DELETE'
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        communityRoutesCache = communityRoutesCache.filter(r => r.id !== cid);
+        renderCommunityRoutesList();
+        showToast('Ruta eliminada de Comunidad', 'info');
+      } catch (e) {
+        showToast('No se pudo eliminar de Comunidad', 'err');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // Inject Admin Bar container at top of #statsModal
+      const sModalBody = document.getElementById('statsModalBody');
+      if (sModalBody && sModalBody.parentElement && !document.getElementById('statsAdminBar')) {
+        const bar = document.createElement('div');
+        bar.id = 'statsAdminBar';
+        bar.style.cssText = 'padding:10px 16px;border-bottom:1px solid #e2e8f0;background:#f8fafc;';
+        sModalBody.parentElement.insertBefore(bar, sModalBody);
+        renderAdminBarInStats();
+      }
+
+      const bLocal = document.getElementById('btnRutasLocal');
+      const bComm = document.getElementById('btnRutasCommunity');
+      const pLocal = document.getElementById('rutasLocalPane');
+      const pComm = document.getElementById('rutasCommunityPane');
+      const setRutasMode = (mode) => {
+        const isComm = mode === 'community';
+        if (bLocal) { bLocal.classList.toggle('active', !isComm); bLocal.setAttribute('aria-selected', String(!isComm)); }
+        if (bComm) { bComm.classList.toggle('active', isComm); bComm.setAttribute('aria-selected', String(isComm)); }
+        if (pLocal) { pLocal.classList.toggle('hidden', isComm); pLocal.classList.toggle('flex', !isComm); }
+        if (pComm) { pComm.classList.toggle('hidden', !isComm); pComm.classList.toggle('flex', isComm); }
+        if (isComm && !communityLoadedOnce) fetchCommunityRoutes(false);
+      };
+      if (bLocal) bLocal.addEventListener('click', () => setRutasMode('local'));
+      if (bComm) bComm.addEventListener('click', () => setRutasMode('community'));
+      const bRef = document.getElementById('btnRefreshCommunity');
+      if (bRef) bRef.addEventListener('click', () => fetchCommunityRoutes(true));
+
+      const cList = document.getElementById('communityRoutesList');
+      if (cList) cList.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-comm-action]');
+        if (!btn) return;
+        const action = btn.dataset.commAction;
+        const id = btn.dataset.id;
+        const found = communityRoutesCache.find(r => r.id === id);
+        if (!found) return;
+        if (action === 'load') {
+          state.activeLibraryId = null;
+          state.title = found.title;
+          state.notes = found.notes || '';
+          state.tripStartDate = found.tripStartDate || '';
+          state.waypoints = (found.waypoints || []).map(w => ({ ...w }));
+          if (found.moto) state.moto = { ...found.moto };
+          if (found.activeLayer && TILE_LAYERS[found.activeLayer]) switchLayer(found.activeLayer);
+          syncInputsFromState();
+          saveState();
+          renderMarkers();
+          renderWaypointsList();
+          recalculateRoute(true);
+          showToast(`Cargado: ${found.title}`, 'ok');
+        } else if (action === 'copy') {
+          const lib = loadSavedLibrary();
+          lib.unshift({
+            id: 'route_' + Date.now(),
+            title: found.title,
+            notes: found.notes || '',
+            moto: found.moto ? { ...found.moto } : { ...state.moto },
+            activeLayer: found.activeLayer || state.activeLayer,
+            tripStartDate: found.tripStartDate || '',
+            distanceKm: found.distanceKm || 0,
+            waypoints: (found.waypoints || []).map(w => ({ ...w })),
+            savedAt: new Date().toISOString()
+          });
+          persistSavedLibrary(lib);
+          renderSavedRoutesList();
+          showToast(`"${found.title}" copiada a Mis rutas`, 'ok');
+        } else if (action === 'del') {
+          if (!confirmTap(btn)) return;
+          deleteCommunityRoute(id);
+        }
+      });
+
+      // Silently restore admin session only on admin's own device
+      try {
+        if (isAdminConfigured() && localStorage.getItem(ADMIN_HINT_KEY) === '1') {
+          ensureFirebaseAuth().catch(() => {});
+        }
+      } catch (e) {}
     });
 </script>
 </body>
