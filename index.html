@@ -1261,7 +1261,7 @@
   </div>
 
   <!-- Save Choice Modal: Actualizar o Guardar como nueva -->
-  <div id="saveChoiceModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3">
+  <div id="saveChoiceModal" class="fixed inset-0 hidden items-center justify-center p-3" style="z-index:1900;background:rgba(2,6,23,0.78);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden">
       <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
         <span class="font-bold text-sm">Guardar ruta</span>
@@ -1288,9 +1288,9 @@
   </div>
 
   <!-- Welcome Nickname Modal (primera vez en el dispositivo) -->
-  <div id="welcomeModal" class="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden">
-      <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-slate-800 text-white border-b border-amber-500/40">
+  <div id="welcomeModal" class="fixed inset-0 hidden items-center justify-center p-4" style="z-index:2000;background:rgba(2,6,23,0.86);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full overflow-hidden" style="max-width:24rem;">
+      <div class="px-5 py-4 text-white border-b border-amber-500/40" style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%);">
         <div class="text-[11px] font-bold uppercase tracking-wider text-amber-400">MotoRuta</div>
         <h3 class="font-extrabold text-lg leading-tight mt-0.5">¡Bienvenido a MotoRuta!</h3>
       </div>
@@ -1311,7 +1311,7 @@
   </div>
 
   <!-- Stats Modal (abierto con ?stats=1) -->
-  <div id="statsModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 overflow-y-auto">
+  <div id="statsModal" class="fixed inset-0 hidden items-center justify-center p-3 overflow-y-auto" style="z-index:1900;background:rgba(2,6,23,0.78);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden">
       <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
         <span class="font-bold text-sm">Estadísticas de uso — MotoRuta</span>
