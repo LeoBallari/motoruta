@@ -637,6 +637,54 @@
       .saved-routes-list { max-height: calc(100vh - 245px); min-height: 520px; overflow-y: auto; }
     }
     html.dark .help-card { background:#0f172a; border-color:#1e293b; }
+  
+    /* Floating Undo/Redo control over map (mirrors Leaflet zoom control) */
+    .map-undo-float {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 420;
+      display: inline-flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.94);
+      border: 2px solid rgba(15, 23, 42, 0.18);
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+    }
+    html.dark .map-undo-float {
+      background: rgba(15, 23, 42, 0.9);
+      border-color: rgba(148, 163, 184, 0.35);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+    .map-undo-btn {
+      width: 34px;
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 700;
+      color: #0f172a;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    .map-undo-btn + .map-undo-btn {
+      border-left: 1px solid rgba(148, 163, 184, 0.4);
+    }
+    html.dark .map-undo-btn { color: #f8fafc; }
+    .map-undo-btn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.16); }
+    .map-undo-btn:active:not(:disabled) { background: rgba(245, 158, 11, 0.28); }
+    .map-undo-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    @media (max-width: 640px) {
+      .map-undo-btn { width: 38px; height: 36px; font-size: 20px; }
+    }
+
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -950,6 +998,10 @@
         </div>
         <div class="map-stage">
           <div id="map" class="w-full h-[400px] sm:h-[520px] lg:h-[580px] relative z-10 transition-all"></div>
+          <div id="mapUndoFloat" class="map-undo-float" role="group" aria-label="Deshacer y rehacer cambios">
+            <button id="btnMapUndo" type="button" class="map-undo-btn" title="Deshacer (Ctrl/⌘+Z)" aria-label="Deshacer" disabled>↶</button>
+            <button id="btnMapRedo" type="button" class="map-undo-btn" title="Rehacer (Ctrl/⌘+Shift+Z)" aria-label="Rehacer" disabled>↷</button>
+          </div>
           <div id="mapLoadingOverlay" class="map-loading-overlay is-hidden" role="status" aria-live="polite" aria-hidden="true">
             <div class="map-loader-card">
               <div class="map-loader-ring-wrap">
@@ -1419,7 +1471,7 @@
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li><strong>Compartir:</strong> reúne las 3 opciones en un solo lugar — <strong>Enlace corto</strong> (WhatsApp, <code>?id=...</code> o <code>?r=z...</code>), <strong>.JSON</strong> (respaldo) y <strong>.GPX</strong> (GPS de moto).</li>
               <li><strong>Rutas guardadas:</strong> al guardar una ruta que ya existe te pregunta si querés <strong>Actualizar</strong> o <strong>Guardar como nueva</strong>.</li>
-              <li><strong>Deshacer / Rehacer:</strong> botones <strong>↶ / ↷</strong> o atajos <strong>Ctrl/⌘+Z</strong> y <strong>Ctrl/⌘+Shift+Z</strong>.</li>
+              <li><strong>Deshacer / Rehacer:</strong> botones flotantes <strong>↶ / ↷</strong> arriba a la derecha del mapa (y en <strong>Puntos</strong>), o atajos <strong>Ctrl/⌘+Z</strong> y <strong>Ctrl/⌘+Shift+Z</strong>.</li>
               <li><strong>Pestaña Plan:</strong> resumen visual del presupuesto en USD en vivo y desglose de gastos y combustible por país.</li>
               <li><strong>Comunidad (en Rutas):</strong> mirá y cargá rutas aprobadas para el grupo, o copialas a <strong>Mis rutas</strong> para editarlas.</li>
               <li><strong>Maps:</strong> divide rutas largas en tramos para no perder desvíos en celular.</li>
@@ -5572,10 +5624,18 @@ ${trkPoints}
     }
 
     function updateUndoRedoButtons() {
-      const u = document.getElementById('btnUndo');
-      const r = document.getElementById('btnRedo');
-      if (u) u.disabled = undoStack.length === 0;
-      if (r) r.disabled = redoStack.length === 0;
+      const canUndo = undoStack.length > 0;
+      const canRedo = redoStack.length > 0;
+      const undoTitle = canUndo ? `Deshacer (${undoStack.length}) — Ctrl/⌘+Z` : 'Nada para deshacer';
+      const redoTitle = canRedo ? `Rehacer (${redoStack.length}) — Ctrl/⌘+Shift+Z` : 'Nada para rehacer';
+      ['btnUndo', 'btnMapUndo'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.disabled = !canUndo; el.title = undoTitle; }
+      });
+      ['btnRedo', 'btnMapRedo'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.disabled = !canRedo; el.title = redoTitle; }
+      });
     }
 
     function pushUndoSnapshot() {
@@ -5673,8 +5733,18 @@ ${trkPoints}
     document.addEventListener('DOMContentLoaded', () => {
       const uBtn = document.getElementById('btnUndo');
       const rBtn = document.getElementById('btnRedo');
+      const muBtn = document.getElementById('btnMapUndo');
+      const mrBtn = document.getElementById('btnMapRedo');
+      const mFloat = document.getElementById('mapUndoFloat');
       if (uBtn) uBtn.addEventListener('click', undoRouteChange);
       if (rBtn) rBtn.addEventListener('click', redoRouteChange);
+      if (muBtn) muBtn.addEventListener('click', undoRouteChange);
+      if (mrBtn) mrBtn.addEventListener('click', redoRouteChange);
+      if (mFloat) {
+        ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart'].forEach(ev => {
+          mFloat.addEventListener(ev, (e) => e.stopPropagation());
+        });
+      }
       const pCfg = document.getElementById('btnPlanOpenConfig');
       if (pCfg) pCfg.addEventListener('click', openConfigModal);
       updateUndoRedoButtons();
