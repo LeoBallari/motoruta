@@ -4222,54 +4222,6 @@ ${trkPoints}
       } catch (e) {}
     })();
   <\/script>
-
-  <!-- Modal único de metadatos de Comunidad (Admin: publicar / editar autor, fotos e integrantes) -->
-  <div id="communityMetaModal" class="comm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="commMetaTitle">
-    <div class="comm-modal-card">
-      <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div id="commMetaTitle" style="font-size:14px;font-weight:800;">Editar ruta en Comunidad</div>
-        <button id="btnCloseCommMeta" type="button" aria-label="Cerrar" style="background:transparent;border:none;color:inherit;font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
-      </div>
-      <form id="commMetaForm" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
-        <div>
-          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-bottom:4px;">Ruta</div>
-          <div id="commMetaRouteName" style="font-size:13px;font-weight:700;padding:6px 10px;border-radius:8px;background:rgba(148,163,184,0.12);"></div>
-        </div>
-        <div>
-          <label for="commMetaAuthor" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Sugerida por (opcional)</label>
-          <input id="commMetaAuthor" type="text" maxlength="32" placeholder="Ej: Leo" class="comm-modal-input" />
-        </div>
-        <div>
-          <label for="commMetaPhotos" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Link de fotos (opcional)</label>
-          <input id="commMetaPhotos" type="url" placeholder="https://leoballari.github.io/viajes/ o MEGA" class="comm-modal-input" />
-        </div>
-        <div>
-          <label for="commMetaMembers" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Integrantes (separados por coma)</label>
-          <input id="commMetaMembers" type="text" placeholder="Ej: Leo, Juan, Marcos, Fabi" class="comm-modal-input" />
-          <div id="commMetaMembersPreview" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;"></div>
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
-          <button id="btnCancelCommMeta" type="button" style="padding:7px 12px;border-radius:9px;font-size:12px;font-weight:700;background:rgba(148,163,184,0.16);color:inherit;border:1px solid rgba(148,163,184,0.3);cursor:pointer;">Cancelar</button>
-          <button id="btnSaveCommMeta" type="submit" style="padding:7px 14px;border-radius:9px;font-size:12px;font-weight:800;background:#f59e0b;color:#020617;border:none;cursor:pointer;">Guardar</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal solo lectura de integrantes del viaje -->
-  <div id="communityMembersModal" class="comm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="commMembersTitle">
-    <div class="comm-modal-card" style="max-width:340px;">
-      <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div id="commMembersTitle" style="font-size:14px;font-weight:800;">Integrantes del viaje</div>
-        <button id="btnCloseCommMembers" type="button" aria-label="Cerrar" style="background:transparent;border:none;color:inherit;font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
-      </div>
-      <div style="padding:14px 16px;">
-        <div id="commMembersSubtitle" style="font-size:11.5px;opacity:0.75;margin-bottom:10px;"></div>
-        <div id="commMembersList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-      </div>
-    </div>
-  </div>
-
 </body>
 </html>`;
       downloadFile(`informe-${safeSlug(state.title)}.html`, html, 'text/html;charset=utf-8');
@@ -6884,5 +6836,54 @@ ${trkPoints}
       } catch (e) {}
     });
 </script>
+
+  <!-- Modal único de metadatos de Comunidad (Admin: publicar / editar autor, fotos e integrantes) -->
+  <div id="communityMetaModal" class="comm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="commMetaTitle">
+    <div class="comm-modal-card">
+      <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="commMetaTitle" style="font-size:14px;font-weight:800;">Editar ruta en Comunidad</div>
+        <button id="btnCloseCommMeta" type="button" aria-label="Cerrar" style="background:transparent;border:none;color:inherit;font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <form id="commMetaForm" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.65;margin-bottom:4px;">Ruta</div>
+          <div id="commMetaRouteName" style="font-size:13px;font-weight:700;padding:6px 10px;border-radius:8px;background:rgba(148,163,184,0.12);"></div>
+        </div>
+        <div>
+          <label for="commMetaAuthor" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Sugerida por (opcional)</label>
+          <input id="commMetaAuthor" type="text" maxlength="32" placeholder="Ej: Leo" class="comm-modal-input" />
+        </div>
+        <div>
+          <label for="commMetaPhotos" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Link de fotos (opcional)</label>
+          <input id="commMetaPhotos" type="url" placeholder="https://leoballari.github.io/viajes/ o MEGA" class="comm-modal-input" />
+        </div>
+        <div>
+          <label for="commMetaMembers" style="display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;opacity:0.75;margin-bottom:4px;">Integrantes (separados por coma)</label>
+          <input id="commMetaMembers" type="text" placeholder="Ej: Leo, Juan, Marcos, Fabi" class="comm-modal-input" />
+          <div id="commMetaMembersPreview" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button id="btnCancelCommMeta" type="button" style="padding:7px 12px;border-radius:9px;font-size:12px;font-weight:700;background:rgba(148,163,184,0.16);color:inherit;border:1px solid rgba(148,163,184,0.3);cursor:pointer;">Cancelar</button>
+          <button id="btnSaveCommMeta" type="submit" style="padding:7px 14px;border-radius:9px;font-size:12px;font-weight:800;background:#f59e0b;color:#020617;border:none;cursor:pointer;">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal solo lectura de integrantes del viaje -->
+  <div id="communityMembersModal" class="comm-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="commMembersTitle">
+    <div class="comm-modal-card" style="max-width:340px;">
+      <div style="padding:12px 16px;border-bottom:1px solid rgba(148,163,184,0.28);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="commMembersTitle" style="font-size:14px;font-weight:800;">Integrantes del viaje</div>
+        <button id="btnCloseCommMembers" type="button" aria-label="Cerrar" style="background:transparent;border:none;color:inherit;font-size:18px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+      <div style="padding:14px 16px;">
+        <div id="commMembersSubtitle" style="font-size:11.5px;opacity:0.75;margin-bottom:10px;"></div>
+        <div id="commMembersList" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+
 </body>
 </html>
