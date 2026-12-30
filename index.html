@@ -1279,6 +1279,19 @@
     </div>
   </div>
 
+  <!-- Stats Modal (abierto con ?stats=1) -->
+  <div id="statsModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-900 text-white flex items-center justify-between">
+        <span class="font-bold text-sm">Estadísticas de uso — MotoRuta</span>
+        <button id="btnCloseStats" type="button" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300" title="Cerrar">✕</button>
+      </div>
+      <div id="statsModalBody" class="p-4 text-xs text-slate-700 dark:text-slate-200 flex flex-col gap-3 max-h-[75vh] overflow-y-auto">
+        <div class="text-slate-500">Cargando estadísticas…</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Quick Help Modal -->
   <div id="helpModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] hidden items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full help-dialog flex flex-col overflow-hidden">
@@ -5601,6 +5614,139 @@ ${trkPoints}
           redoRouteChange();
         }
       });
+    });
+
+    // --- Estadísticas anónimas de uso en Firebase (?stats=1 para ver resumen) ---
+    const DEVICE_ID_KEY = 'motoruta_device_id_v1';
+    const VISIT_COUNT_KEY = 'motoruta_visit_count_v1';
+
+    function getOrCreateDeviceId() {
+      try {
+        let id = localStorage.getItem(DEVICE_ID_KEY);
+        if (id && /^u_[a-z0-9]{6,16}$/i.test(id)) return id;
+        const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+        let rand = '';
+        if (window.crypto && window.crypto.getRandomValues) {
+          const arr = new Uint8Array(8);
+          window.crypto.getRandomValues(arr);
+          for (let i = 0; i < arr.length; i++) rand += chars[arr[i] % chars.length];
+        } else {
+          for (let i = 0; i < 8; i++) rand += chars[Math.floor(Math.random() * chars.length)];
+        }
+        id = 'u_' + rand;
+        localStorage.setItem(DEVICE_ID_KEY, id);
+        return id;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function trackUsagePing() {
+      const base = getFirebaseBaseUrl();
+      if (!base) return;
+      const deviceId = getOrCreateDeviceId();
+      if (!deviceId) return;
+      let visits = 1;
+      try {
+        visits = Math.max(1, (parseInt(localStorage.getItem(VISIT_COUNT_KEY) || '0', 10) || 0) + 1);
+        localStorage.setItem(VISIT_COUNT_KEY, String(visits));
+      } catch (e) {}
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+      const isPwa = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+      const payload = {
+        lastSeen: Date.now(),
+        visits,
+        device: isMobile ? 'mobile' : 'desktop',
+        app: isPwa ? 'pwa' : 'web'
+      };
+      try {
+        await fetchWithTimeout(`${base}/stats/devices/${deviceId}.json`, 5000, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (e) {}
+    }
+
+    async function openStatsModal() {
+      const modal = document.getElementById('statsModal');
+      const body = document.getElementById('statsModalBody');
+      if (!modal || !body) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const base = getFirebaseBaseUrl();
+      if (!base) {
+        body.innerHTML = '<div class="text-rose-600 font-semibold">Firebase no está configurado en esta copia.</div>';
+        return;
+      }
+      body.innerHTML = '<div class="text-slate-500">Consultando Firebase…</div>';
+      try {
+        const resp = await fetchWithTimeout(`${base}/stats/devices.json`, 6000);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        const entries = data && typeof data === 'object' ? Object.entries(data) : [];
+        if (entries.length === 0) {
+          body.innerHTML = '<div class="text-slate-500">Todavía no hay registros de uso.</div>';
+          return;
+        }
+        const now = Date.now();
+        const dayMs = 24 * 60 * 60 * 1000;
+        let active24h = 0, active7d = 0, totalVisits = 0, mobileCount = 0, pwaCount = 0;
+        const rows = entries
+          .map(([id, v]) => ({ id, ...(v || {}) }))
+          .sort((a, b) => (Number(b.lastSeen) || 0) - (Number(a.lastSeen) || 0));
+        rows.forEach(r => {
+          const ts = Number(r.lastSeen) || 0;
+          if (now - ts <= dayMs) active24h++;
+          if (now - ts <= 7 * dayMs) active7d++;
+          totalVisits += Math.max(0, Number(r.visits) || 0);
+          if (r.device === 'mobile') mobileCount++;
+          if (r.app === 'pwa') pwaCount++;
+        });
+        const listHtml = rows.slice(0, 40).map(r => {
+          const dt = r.lastSeen ? new Date(Number(r.lastSeen)).toLocaleString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+          const dev = r.device === 'mobile' ? 'Móvil' : 'PC';
+          const app = r.app === 'pwa' ? 'PWA' : 'Web';
+          return `<tr style="border-bottom:1px solid #e2e8f0;">
+            <td style="padding:5px 6px;font-family:monospace;font-size:10.5px;">${escapeHtml(r.id)}</td>
+            <td style="padding:5px 6px;">${dev} · ${app}</td>
+            <td style="padding:5px 6px;text-align:right;font-weight:700;">${Number(r.visits) || 0}</td>
+            <td style="padding:5px 6px;text-align:right;font-size:10.5px;color:#64748b;">${dt}</td>
+          </tr>`;
+        }).join('');
+        body.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;">
+            <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Dispositivos únicos</div><div style="font-size:18px;font-weight:900;">${rows.length}</div></div>
+            <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Aperturas totales</div><div style="font-size:18px;font-weight:900;color:#ea580c;">${totalVisits}</div></div>
+            <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Activos últimas 24 h</div><div style="font-size:16px;font-weight:800;color:#059669;">${active24h}</div></div>
+            <div class="cfg-kpi"><div style="font-size:10.5px;color:#64748b;">Activos últimos 7 días</div><div style="font-size:16px;font-weight:800;">${active7d}</div></div>
+          </div>
+          <div style="font-size:11px;color:#64748b;">${mobileCount} móvil · ${rows.length - mobileCount} PC · ${pwaCount} instaladas como app (PWA)</div>
+          <div style="overflow-x:auto;border:1px solid #e2e8f0;border-radius:8px;">
+            <table style="width:100%;border-collapse:collapse;font-size:11px;">
+              <thead><tr style="background:#f1f5f9;color:#334155;text-align:left;"><th style="padding:5px 6px;">ID</th><th style="padding:5px 6px;">Tipo</th><th style="padding:5px 6px;text-align:right;">Veces</th><th style="padding:5px 6px;text-align:right;">Última vez</th></tr></thead>
+              <tbody>${listHtml}</tbody>
+            </table>
+          </div>
+          <div style="font-size:10.5px;color:#64748b;">Datos 100% anónimos (sin nombres, correos ni rutas).</div>`;
+      } catch (e) {
+        body.innerHTML = `<div class="text-rose-600 font-semibold">No se pudieron leer las estadísticas. Revisá las reglas de <code>/stats</code> en Firebase.</div>`;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const sModal = document.getElementById('statsModal');
+      const sClose = document.getElementById('btnCloseStats');
+      if (sClose) sClose.addEventListener('click', () => { sModal.classList.add('hidden'); sModal.classList.remove('flex'); });
+      if (sModal) sModal.addEventListener('click', (e) => { if (e.target === sModal) { sModal.classList.add('hidden'); sModal.classList.remove('flex'); } });
+
+      let wantsStats = false;
+      try { wantsStats = new URLSearchParams(window.location.search).get('stats') === '1'; } catch (e) {}
+      if (wantsStats) {
+        openStatsModal();
+      } else {
+        trackUsagePing();
+      }
     });
 </script>
 </body>
