@@ -6265,11 +6265,17 @@ ${trkPoints}
                 distanceKm: Number(obj.km) || 0,
                 author: typeof obj.author === 'string' ? obj.author : '',
                 photosUrl: safeHttpUrl(obj.photosUrl),
+                order: (typeof obj.order === 'number' && isFinite(obj.order)) ? obj.order : null,
                 publishedAt: Number(obj.publishedAt) || 0
               };
             })
             .filter(Boolean)
-            .sort((a, b) => b.publishedAt - a.publishedAt);
+            .sort((a, b) => {
+              const oa = a.order !== null ? a.order : Number.MAX_SAFE_INTEGER;
+              const ob = b.order !== null ? b.order : Number.MAX_SAFE_INTEGER;
+              if (oa !== ob) return oa - ob;
+              return b.publishedAt - a.publishedAt;
+            });
         }
         renderCommunityRoutesList();
         if (forceToast) showToast(`Comunidad actualizada (${communityRoutesCache.length})`, 'ok');
@@ -6289,12 +6295,13 @@ ${trkPoints}
         return;
       }
       const isAdmin = isAdminAuthenticated();
-      list.innerHTML = communityRoutesCache.map(r => {
+      list.innerHTML = communityRoutesCache.map((r, idx) => {
         const kmTxt = r.distanceKm > 0 ? `${r.distanceKm.toFixed(r.distanceKm >= 100 ? 0 : 1)} km` : '—';
         const authorTxt = r.author ? ` • Sugerida por ${escapeHtml(r.author)}` : '';
         return `
-          <div class="border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 flex flex-col gap-2">
-            <div class="flex items-center gap-2.5">
+          <div class="comm-row border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 bg-white dark:bg-slate-800/70 flex flex-col gap-2" data-comm-idx="${idx}" data-comm-id="${escapeHtml(r.id)}">
+            <div class="flex items-center gap-2">
+              ${isAdmin ? `<button type="button" class="comm-drag-handle wp-drag-handle" title="Arrastrá para reordenar en Comunidad (Admin)" aria-label="Reordenar" style="touch-action:none;cursor:grab;padding:4px 3px;color:#94a3b8;font-size:15px;line-height:1;background:transparent;border:none;flex-shrink:0;">⋮⋮</button>` : ''}
               <div class="route-thumb-wrap">${buildRouteThumbSvg(r.waypoints || [])}</div>
               <div class="min-w-0 flex-1">
                 <div class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate">${escapeHtml(r.title)}</div>
@@ -6340,6 +6347,8 @@ ${trkPoints}
       compact.km = Math.round(Number(routeObj.distanceKm || 0) * 10) / 10;
       compact.author = suggested.trim().slice(0, 32);
       if (photosUrl) compact.photosUrl = photosUrl;
+      const minOrd = communityRoutesCache.reduce((m, r) => (r.order !== null && r.order < m ? r.order : m), 0);
+      compact.order = communityRoutesCache.length ? minOrd - 1 : 0;
       compact.publishedAt = Date.now();
       const cid = generateShortRouteId(8);
       try {
@@ -6384,6 +6393,106 @@ ${trkPoints}
       } catch (e) {
         showToast('No se pudo guardar el link de fotos', 'err');
       }
+    }
+
+    async function persistCommunityOrder(prevOrders) {
+      if (!isAdminAuthenticated()) return;
+      const base = getFirebaseBaseUrl();
+      if (!base) return;
+      try {
+        const token = await adminUser.getIdToken();
+        const updates = [];
+        communityRoutesCache.forEach((r, idx) => {
+          const prev = prevOrders.get(r.id);
+          r.order = idx;
+          if (prev !== idx) {
+            updates.push(
+              fetchWithTimeout(`${base}/community/${encodeURIComponent(r.id)}.json?auth=${encodeURIComponent(token)}`, 7000, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order: idx })
+              })
+            );
+          }
+        });
+        if (!updates.length) return;
+        const results = await Promise.all(updates);
+        if (results.some(resp => !resp.ok)) throw new Error('HTTP error');
+        showToast('Orden de Comunidad guardado', 'ok');
+      } catch (e) {
+        showToast('No se pudo guardar el orden en Firebase', 'err');
+      }
+    }
+
+    function initCommunityDragReorder() {
+      const list = document.getElementById('communityRoutesList');
+      if (!list) return;
+      let dragState = null;
+
+      const clearIndicators = () => {
+        list.querySelectorAll('.comm-row').forEach(r => {
+          r.classList.remove('wp-row-dragging', 'wp-drop-above', 'wp-drop-below');
+        });
+      };
+
+      list.addEventListener('pointerdown', (ev) => {
+        if (!isAdminAuthenticated()) return;
+        const handle = ev.target.closest('.comm-drag-handle');
+        if (!handle || !ev.isPrimary || ev.button !== 0 || communityRoutesCache.length < 2) return;
+        const row = handle.closest('.comm-row');
+        if (!row) return;
+        ev.preventDefault();
+        const fromIdx = Number(row.dataset.commIdx);
+        dragState = { fromIdx, toIdx: fromIdx, row };
+        row.classList.add('wp-row-dragging');
+        if (handle.setPointerCapture) {
+          try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
+        }
+      });
+
+      const onMove = (ev) => {
+        if (!dragState) return;
+        ev.preventDefault();
+        const rows = Array.from(list.querySelectorAll('.comm-row'));
+        rows.forEach(r => r.classList.remove('wp-drop-above', 'wp-drop-below'));
+        let targetIdx = dragState.fromIdx;
+        let matched = null;
+        let insertAfter = false;
+        for (const r of rows) {
+          const rect = r.getBoundingClientRect();
+          if (ev.clientY <= rect.top + rect.height / 2) {
+            matched = r;
+            insertAfter = false;
+            targetIdx = Number(r.dataset.commIdx);
+            break;
+          }
+          matched = r;
+          insertAfter = true;
+          targetIdx = Number(r.dataset.commIdx);
+        }
+        if (matched) matched.classList.add(insertAfter ? 'wp-drop-below' : 'wp-drop-above');
+        let finalIdx = targetIdx;
+        if (insertAfter && targetIdx < dragState.fromIdx) finalIdx = targetIdx + 1;
+        else if (!insertAfter && targetIdx > dragState.fromIdx) finalIdx = targetIdx - 1;
+        dragState.toIdx = Math.max(0, Math.min(communityRoutesCache.length - 1, finalIdx));
+      };
+
+      const onEnd = () => {
+        if (!dragState) return;
+        const { fromIdx, toIdx } = dragState;
+        dragState = null;
+        clearIndicators();
+        if (fromIdx === toIdx) return;
+        const prevOrders = new Map(communityRoutesCache.map(r => [r.id, r.order]));
+        const [moved] = communityRoutesCache.splice(fromIdx, 1);
+        communityRoutesCache.splice(toIdx, 0, moved);
+        renderCommunityRoutesList();
+        persistCommunityOrder(prevOrders);
+      };
+
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onEnd);
+      document.addEventListener('pointercancel', onEnd);
     }
 
     async function deleteCommunityRoute(cid) {
@@ -6431,6 +6540,7 @@ ${trkPoints}
       if (bComm) bComm.addEventListener('click', () => setRutasMode('community'));
       const bRef = document.getElementById('btnRefreshCommunity');
       if (bRef) bRef.addEventListener('click', () => fetchCommunityRoutes(true));
+      initCommunityDragReorder();
 
       const cList = document.getElementById('communityRoutesList');
       if (cList) cList.addEventListener('click', (e) => {
