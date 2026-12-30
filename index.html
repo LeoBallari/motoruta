@@ -3096,12 +3096,23 @@
       if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
     }
 
+    function updateRouteCounts(localCount, communityCount) {
+      const lc = typeof localCount === 'number' ? localCount : loadSavedLibrary().length;
+      const cc = typeof communityCount === 'number' ? communityCount : (typeof communityRoutesCache !== 'undefined' && Array.isArray(communityRoutesCache) ? communityRoutesCache.length : 0);
+      const countEl = document.getElementById('savedCountTab');
+      if (countEl) {
+        countEl.textContent = lc + cc;
+        countEl.title = `${lc} local${lc === 1 ? '' : 'es'} + ${cc} en Comunidad`;
+      }
+      const pillEl = document.getElementById('savedCountLocalPill');
+      if (pillEl) pillEl.textContent = lc;
+      const commEl = document.getElementById('communityCountPill');
+      if (commEl) commEl.textContent = cc;
+    }
+
     function renderSavedRoutesList() {
       const lib = loadSavedLibrary();
-      const countEl = document.getElementById('savedCountTab');
-      if (countEl) countEl.textContent = lib.length;
-      const pillEl = document.getElementById('savedCountLocalPill');
-      if (pillEl) pillEl.textContent = lib.length;
+      updateRouteCounts(lib.length);
       const list = document.getElementById('savedRoutesList');
       if (!list) return;
       if (lib.length === 0) {
@@ -6216,8 +6227,7 @@ ${trkPoints}
     }
 
     function renderCommunityRoutesList() {
-      const pill = document.getElementById('communityCountPill');
-      if (pill) pill.textContent = communityRoutesCache.length;
+      updateRouteCounts(undefined, communityRoutesCache.length);
       const list = document.getElementById('communityRoutesList');
       if (!list) return;
       if (communityRoutesCache.length === 0) {
@@ -6415,6 +6425,13 @@ ${trkPoints}
           deleteCommunityRoute(id);
         }
       });
+
+      // Preload community routes count silently in background so Rutas/Comunidad badges are accurate on open
+      try {
+        if (getFirebaseBaseUrl()) {
+          fetchCommunityRoutes(false).catch(() => {});
+        }
+      } catch (e) {}
 
       // Silently restore admin session only on admin's own device
       try {
