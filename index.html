@@ -1827,6 +1827,7 @@
       const b = state.waypoints[idx + 1];
       const midLat = Number(((a.lat + b.lat) / 2).toFixed(5));
       const midLng = Number(((a.lng + b.lng) / 2).toFixed(5));
+      if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
       const pasoCount = state.waypoints.filter(w => w.name.startsWith('Desvío ')).length + 1;
       state.waypoints.splice(idx + 1, 0, {
         id: 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
@@ -2007,6 +2008,7 @@
         if (map.hasLayer(previewPolyline)) map.removeLayer(previewPolyline);
         if (map.hasLayer(previewMarker)) map.removeLayer(previewMarker);
         if (!latlng) return;
+        if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
         const pasoCount = state.waypoints.filter(w => w.name.startsWith('Desvío ')).length + 1;
         state.waypoints.splice(idx, 0, {
           id: 'wp_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
@@ -2428,6 +2430,7 @@
           </div>
         `);
         marker.on('dragend', (e) => {
+          if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
           const pos = e.target.getLatLng();
           wp.lat = Number(pos.lat.toFixed(5));
           wp.lng = Number(pos.lng.toFixed(5));
@@ -4278,6 +4281,7 @@ ${trkPoints}
         const id = document.getElementById('editWpId').value;
         const wp = state.waypoints.find(w => w.id === id);
         if (!wp) return;
+        if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
         const newLat = Number(document.getElementById('editWpLat').value);
         const newLng = Number(document.getElementById('editWpLng').value);
         const coordsChanged = Math.abs(newLat - wp.lat) > 1e-6 || Math.abs(newLng - wp.lng) > 1e-6;
@@ -4352,6 +4356,7 @@ ${trkPoints}
       if (scModal) scModal.addEventListener('click', (e) => { if (e.target === scModal) closeSaveChoiceModal(); });
       document.getElementById('btnNewRoute').addEventListener('click', (e) => {
         if (state.waypoints.length && !confirmTap(e.currentTarget)) return;
+        if (state.waypoints.length && typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
         state.title = 'Nuevo recorrido';
         state.notes = '';
         state.activeLibraryId = null;
