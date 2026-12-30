@@ -1894,6 +1894,7 @@
         map.dragging.disable();
         if (map.touchZoom) map.touchZoom.disable();
         if (map.doubleClickZoom) map.doubleClickZoom.disable();
+        if (markersLayer) markersLayer.eachLayer(l => { if (l.dragging) l.dragging.disable(); });
         if (mapEl) mapEl.classList.add('map-touch-locked');
         if (hitEl) { hitEl.style.touchAction = 'pan-y'; hitEl.style.pointerEvents = 'none'; }
         if (btn) { btn.classList.add('locked'); btn.classList.remove('unlocked'); }
@@ -1905,6 +1906,7 @@
         if (!mapTouchLocked) map.dragging.enable();
         if (map.touchZoom) map.touchZoom.enable();
         if (map.doubleClickZoom) map.doubleClickZoom.enable();
+        if (markersLayer) markersLayer.eachLayer(l => { if (l.dragging) l.dragging.enable(); });
         if (mapEl) mapEl.classList.remove('map-touch-locked');
         if (hitEl) { hitEl.style.touchAction = 'none'; hitEl.style.pointerEvents = 'auto'; }
         if (btn) { btn.classList.add('unlocked'); btn.classList.remove('locked'); }
@@ -2088,10 +2090,19 @@
         if (typeof renderDirectionArrows === 'function') renderDirectionArrows();
       });
 
+      let hoverRafId = 0;
+      let pendingHoverLatLng = null;
       map.on('mousemove', (e) => {
         if (dragBend.active || state.waypoints.length < 2) return;
         if (e.originalEvent && e.originalEvent.pointerType === 'touch') return;
-        if (typeof updateHoverDirectionHint === 'function') updateHoverDirectionHint(e.latlng, 18, false);
+        pendingHoverLatLng = e.latlng;
+        if (hoverRafId) return;
+        hoverRafId = requestAnimationFrame(() => {
+          hoverRafId = 0;
+          if (pendingHoverLatLng && typeof updateHoverDirectionHint === 'function') {
+            updateHoverDirectionHint(pendingHoverLatLng, 18, false);
+          }
+        });
       });
 
       map.on('mouseout', () => {
@@ -2367,6 +2378,7 @@
       if (!wp) return false;
       const cleaned = String(newName || '').trim();
       if (!cleaned || cleaned === wp.name) return false;
+      if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
       wp.name = cleaned;
       wp.autoCity = false;
       saveState();
@@ -2419,7 +2431,7 @@
           iconSize: [30, 30],
           iconAnchor: [15, 15]
         });
-        const marker = L.marker([wp.lat, wp.lng], { icon, draggable: true });
+        const marker = L.marker([wp.lat, wp.lng], { icon, draggable: !mapTouchLocked });
         marker.bindPopup(`
           <div class="text-xs leading-snug">
             <div class="font-bold text-slate-900">${idx + 1}. ${escapeHtml(wp.name)}</div>
@@ -2435,6 +2447,7 @@
           wp.lat = Number(pos.lat.toFixed(5));
           wp.lng = Number(pos.lng.toFixed(5));
           wp.elev = null;
+          wp.countryCode = '';
           if (wp.autoCity) wp.name = `Punto ${idx + 1}`;
           saveState();
           renderWaypointsList();
@@ -3455,7 +3468,9 @@
         state.activeLibraryId = null;
         if (loaded.tripStartDate !== undefined) state.tripStartDate = loaded.tripStartDate;
         state.activeLayer = loaded.activeLayer;
-        state.moto = loaded.moto;
+        if (loaded.moto && isFinite(Number(loaded.moto.avgSpeedKmh)) && Number(loaded.moto.avgSpeedKmh) >= 20) {
+          state.moto.avgSpeedKmh = Number(loaded.moto.avgSpeedKmh);
+        }
         state.waypoints = loaded.waypoints;
         saveState();
         clearRouteTokenFromUrl();
@@ -4304,11 +4319,13 @@ ${trkPoints}
         // Si el punto se movió y no se tocó la altitud, se vuelve a consultar
         const elevUntouched = elevVal !== '' && wp.elev !== null && Number(elevVal) === Math.round(wp.elev);
         wp.elev = (elevVal === '' || (coordsChanged && elevUntouched)) ? null : Number(elevVal);
+        if (coordsChanged) wp.countryCode = '';
         wp.lat = newLat;
         wp.lng = newLng;
         wp.note = document.getElementById('editWpNote').value.trim();
         const nVal = Math.max(1, Math.min(30, Math.round(Number(document.getElementById('editWpNights')?.value) || 1)));
         wp.nights = wp.type === 'noche' ? nVal : 0;
+        if (typeof normalizeEndpointTypes === 'function') normalizeEndpointTypes();
         closeEditModal();
         saveState();
         renderMarkers();
@@ -4394,12 +4411,15 @@ ${trkPoints}
         const found = lib.find(r => r.id === id);
         if (!found) return;
         if (action === 'load') {
+          if (state.waypoints.length && typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
           state.activeLibraryId = found.id;
           state.title = found.title;
           state.notes = found.notes || '';
           state.tripStartDate = typeof found.tripStartDate === 'string' ? found.tripStartDate : '';
           state.waypoints = (found.waypoints || []).map(w => ({ ...w }));
-          if (found.moto) state.moto = { ...found.moto };
+          if (found.moto && isFinite(Number(found.moto.avgSpeedKmh)) && Number(found.moto.avgSpeedKmh) >= 20) {
+            state.moto.avgSpeedKmh = Number(found.moto.avgSpeedKmh);
+          }
           if (found.activeLayer && TILE_LAYERS[found.activeLayer]) switchLayer(found.activeLayer);
           syncInputsFromState();
           saveState();
@@ -4703,8 +4723,29 @@ ${trkPoints}
             html: `<div class="poi-map-pin" style="background:${color}" title="${escapeHtml(name)}">${emoji}</div>`,
             iconSize: [22, 22], iconAnchor: [11, 11]
           });
+          const popWrap = document.createElement('div');
+          const popTitle = document.createElement('strong');
+          popTitle.textContent = name;
+          popWrap.appendChild(popTitle);
+          popWrap.appendChild(document.createElement('br'));
+          popWrap.appendChild(document.createTextNode(kind));
+          popWrap.appendChild(document.createElement('br'));
+          const popBtn = document.createElement('button');
+          popBtn.type = 'button';
+          popBtn.className = 'mt-2 px-2 py-1 rounded bg-amber-500 text-slate-950 font-semibold text-[11px]';
+          popBtn.textContent = 'Agregar a la ruta';
+          popBtn.addEventListener('click', () => {
+            addWaypoint({
+              name,
+              lat: Number(n.lat.toFixed(5)),
+              lng: Number(n.lon.toFixed(5)),
+              type: wpType
+            });
+            map.closePopup();
+          });
+          popWrap.appendChild(popBtn);
           L.marker([n.lat, n.lon], { icon: ic })
-            .bindPopup(`<strong>${escapeHtml(name)}</strong><br/>${kind}<br/><button type="button" onclick="addWaypoint({name:'${escapeHtml(name).replace(/'/g, '')}',lat:${n.lat.toFixed(5)},lng:${n.lon.toFixed(5)},type:'${wpType}'})" class="mt-2 px-2 py-1 rounded bg-amber-500 text-slate-950 font-semibold text-[11px]">Agregar a la ruta</button>`)
+            .bindPopup(popWrap)
             .addTo(poiLayer);
         });
         setToolsInfoBar(`<strong>Servicios encontrados (${nodes.length}):</strong> ⛽ ${fuelC} combustible • 🛞 ${tyreC} gomerías • 🔧 ${repC} talleres (tocá uno en el mapa para agregarlo).`);
@@ -4878,9 +4919,9 @@ ${trkPoints}
       if (hasIncomingRouteLink) {
         setMapLoader(true, { pct: null, title: 'Cargando ruta compartida…', sub: 'Descargando datos del recorrido' });
       }
+      loadSavedState();
       const loadedFromLink = await loadRouteFromUrlHash();
       if (!loadedFromLink) {
-        loadSavedState();
         // Arrancar siempre sin ruta cargada y con Paradas cada desactivado por defecto
         state.title = 'Mi recorrido en moto';
         state.notes = '';
@@ -5907,7 +5948,16 @@ ${trkPoints}
       }
       body.innerHTML = '<div class="text-slate-500">Consultando Firebase…</div>';
       try {
-        const resp = await fetchWithTimeout(`${base}/stats/devices.json`, 6000);
+        let statsUrl = `${base}/stats/devices.json`;
+        if (typeof isAdminAuthenticated === 'function' && isAdminAuthenticated()) {
+          const token = await adminUser.getIdToken();
+          statsUrl += `?auth=${encodeURIComponent(token)}`;
+        }
+        const resp = await fetchWithTimeout(statsUrl, 6000);
+        if (resp.status === 401 || resp.status === 403) {
+          body.innerHTML = `<div style="padding:12px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:600;">Estadísticas protegidas. Tocá <strong>Entrar Admin (Google)</strong> arriba para verlas.</div>`;
+          return;
+        }
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const data = await resp.json();
         const entries = data && typeof data === 'object' ? Object.entries(data) : [];
@@ -6110,6 +6160,8 @@ ${trkPoints}
         renderSavedRoutesList();
         renderCommunityRoutesList();
         renderAdminBarInStats();
+        const sm = document.getElementById('statsModal');
+        if (sm && !sm.classList.contains('hidden')) openStatsModal();
       } catch (e) {
         showToast('No se pudo iniciar sesión como Admin', 'warn');
       }
@@ -6389,12 +6441,15 @@ ${trkPoints}
         const found = communityRoutesCache.find(r => r.id === id);
         if (!found) return;
         if (action === 'load') {
+          if (state.waypoints.length && typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
           state.activeLibraryId = null;
           state.title = found.title;
           state.notes = found.notes || '';
           state.tripStartDate = found.tripStartDate || '';
           state.waypoints = (found.waypoints || []).map(w => ({ ...w }));
-          if (found.moto) state.moto = { ...found.moto };
+          if (found.moto && isFinite(Number(found.moto.avgSpeedKmh)) && Number(found.moto.avgSpeedKmh) >= 20) {
+            state.moto.avgSpeedKmh = Number(found.moto.avgSpeedKmh);
+          }
           if (found.activeLayer && TILE_LAYERS[found.activeLayer]) switchLayer(found.activeLayer);
           syncInputsFromState();
           saveState();
