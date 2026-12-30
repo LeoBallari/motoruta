@@ -1647,7 +1647,7 @@
       elevStats: { min: null, max: null, gain: 0, loss: 0, validCount: 0, totalCount: 0 },
       legDistancesKm: [],
       stopIntervalKm: 400,
-      showStops: true,
+      showStops: false,
       tripStartDate: ''
     };
 
@@ -4865,6 +4865,20 @@ ${trkPoints}
       const loadedFromLink = await loadRouteFromUrlHash();
       if (!loadedFromLink) {
         loadSavedState();
+        // Arrancar siempre sin ruta cargada y con Paradas cada desactivado por defecto
+        state.title = 'Mi recorrido en moto';
+        state.notes = '';
+        state.activeLibraryId = null;
+        state.waypoints = [];
+        state.routeCoords = [];
+        state.legGeometries = [];
+        state.legDistances = [];
+        state.legDistancesKm = [];
+        state.legOk = [];
+        state.totalDistanceKm = 0;
+        state.elevProfile = [];
+        state.elevStats = { min: null, max: null, gain: 0, loss: 0, validCount: 0, totalCount: 0 };
+        state.showStops = false;
         if (hasIncomingRouteLink) setMapLoader(false);
       }
       initMap();
