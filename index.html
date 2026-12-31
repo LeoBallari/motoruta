@@ -3787,6 +3787,267 @@ ${trkPoints}
       return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;">${yTicks}<polygon points="${areaPts}" fill="rgba(234,88,12,0.18)"/><polyline points="${linePts}" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-linejoin="round"/>${xTicks}</svg>`;
     }
 
+    // --- Resumen climático y factibilidad (Open-Meteo real: Forecast <=16d / Archive 5 años >16d) ---
+    let weatherReportCache = { key: '', status: 'idle', data: null };
+
+    function parseLocalDateIso(iso) {
+      const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return null;
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    function toIsoDate(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function getTripDateWindow() {
+      const start = parseLocalDateIso(state.tripStartDate);
+      if (!start) return { mode: 'no-date' };
+      const itin = computeItinerary();
+      const totalDays = Math.max(1, Number(itin.totalDays) || 1);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + totalDays - 1);
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (end < today) return { mode: 'past', start, end, totalDays };
+      const diffDays = Math.round((start - today) / 86400000);
+      const isForecast = diffDays <= 15 && Math.round((end - today) / 86400000) <= 15;
+      return { mode: isForecast ? 'forecast' : 'historical', start, end, totalDays, diffDays };
+    }
+
+    function pickWeatherSampleStops() {
+      const wps = state.waypoints || [];
+      if (wps.length === 0) return [];
+      const picks = [wps[0]];
+      wps.slice(1, -1).forEach(w => {
+        if (w.type === 'noche') picks.push(w);
+      });
+      if (wps.length > 1) picks.push(wps[wps.length - 1]);
+      // Limit to max 6 representative stops
+      if (picks.length <= 6) return picks;
+      const out = [];
+      for (let i = 0; i < 6; i++) {
+        out.push(picks[Math.round(i * (picks.length - 1) / 5)]);
+      }
+      return out;
+    }
+
+    function weatherCacheKey(win, stops) {
+      return `${win.mode}|${toIsoDate(win.start)}|${win.totalDays}|${stops.map(s => `${s.lat.toFixed(2)},${s.lng.toFixed(2)}`).join(';')}`;
+    }
+
+    function classifyLegRisk(rainPct, windPct, coldPct) {
+      const score = rainPct * 0.55 + windPct * 0.25 + coldPct * 0.20;
+      if (score >= 42 || rainPct >= 55) return { label: 'Mod-Alto', bg: 'rgba(239,68,68,0.18)', fg: '#fca5a5', bd: 'rgba(248,113,113,0.4)' };
+      if (score >= 22 || rainPct >= 30) return { label: 'Moderado', bg: 'rgba(245,158,11,0.18)', fg: '#fcd34d', bd: 'rgba(251,191,36,0.4)' };
+      return { label: 'Bajo', bg: 'rgba(16,185,129,0.18)', fg: '#6ee7b7', bd: 'rgba(52,211,153,0.35)' };
+    }
+
+    function summarizeConditionText(rainPct, windPct, coldPct, maxT) {
+      if (rainPct >= 50) return 'Alta chance de lluvia; asfalto húmedo';
+      if (rainPct >= 28) return 'Lluvias puntuales / humedad posible';
+      if (windPct >= 35) return 'Viento lateral frecuente';
+      if (coldPct >= 35) return 'Jornadas frías; abrigarse por capas';
+      if (maxT >= 30) return 'Caluroso; hidratación y horarios';
+      return 'Templado; condiciones favorables';
+    }
+
+    async function ensureReportWeather() {
+      const win = getTripDateWindow();
+      if (win.mode === 'no-date' || win.mode === 'past') return;
+      const stops = pickWeatherSampleStops();
+      if (stops.length === 0) return;
+      const key = weatherCacheKey(win, stops);
+      if (weatherReportCache.key === key && (weatherReportCache.status === 'ok' || weatherReportCache.status === 'loading')) return;
+      weatherReportCache = { key, status: 'loading', data: null };
+      try {
+        const stopResults = [];
+        for (let i = 0; i < stops.length; i++) {
+          const s = stops[i];
+          const nextName = (i < stops.length - 1) ? stops[i + 1].name : '';
+          const legLabel = nextName ? `${s.name} → ${nextName}` : s.name;
+          if (win.mode === 'forecast') {
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${s.lat.toFixed(3)}&longitude=${s.lng.toFixed(3)}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&start_date=${toIsoDate(win.start)}&end_date=${toIsoDate(win.end)}`;
+            const resp = await fetchWithTimeout(url, 8000);
+            if (!resp.ok) throw new Error('Forecast HTTP ' + resp.status);
+            const j = await resp.json();
+            const d = j.daily || {};
+            const mins = (d.temperature_2m_min || []).filter(v => isFinite(v));
+            const maxs = (d.temperature_2m_max || []).filter(v => isFinite(v));
+            const probs = (d.precipitation_probability_max || []).filter(v => isFinite(v));
+            const winds = (d.wind_speed_10m_max || []).filter(v => isFinite(v));
+            const precips = (d.precipitation_sum || []).filter(v => isFinite(v));
+            const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+            const rainPct = Math.round(probs.length ? avg(probs) : (precips.filter(p => p >= 2).length / Math.max(1, precips.length)) * 100);
+            const windPct = Math.round((winds.filter(w => w >= 40).length / Math.max(1, winds.length)) * 100);
+            const coldPct = Math.round((mins.filter(t => t <= 6).length / Math.max(1, mins.length)) * 100);
+            const wetPct = Math.min(95, Math.round(rainPct + (rainPct >= 20 ? 18 : 8)));
+            stopResults.push({
+              legLabel,
+              minT: mins.length ? Math.round(Math.min(...mins)) : null,
+              maxT: maxs.length ? Math.round(Math.max(...maxs)) : null,
+              rainPct, windPct, coldPct, wetPct
+            });
+          } else {
+            // Historical average across last 5 completed years for same month/day window
+            const currYear = new Date().getFullYear();
+            const years = [currYear - 5, currYear - 4, currYear - 3, currYear - 2, currYear - 1];
+            const mins = [], maxs = [], precips = [], winds = [];
+            for (const yr of years) {
+              const ys = new Date(yr, win.start.getMonth(), win.start.getDate());
+              const ye = new Date(yr, win.start.getMonth(), win.start.getDate() + Math.min(20, win.totalDays - 1));
+              const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${s.lat.toFixed(3)}&longitude=${s.lng.toFixed(3)}&start_date=${toIsoDate(ys)}&end_date=${toIsoDate(ye)}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max&timezone=auto`;
+              const resp = await fetchWithTimeout(url, 8000);
+              if (!resp.ok) continue;
+              const j = await resp.json();
+              const d = j.daily || {};
+              (d.temperature_2m_min || []).forEach(v => { if (isFinite(v)) mins.push(v); });
+              (d.temperature_2m_max || []).forEach(v => { if (isFinite(v)) maxs.push(v); });
+              (d.precipitation_sum || []).forEach(v => { if (isFinite(v)) precips.push(v); });
+              (d.wind_speed_10m_max || []).forEach(v => { if (isFinite(v)) winds.push(v); });
+            }
+            if (!mins.length && !maxs.length) continue;
+            const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+            const rainPct = Math.round((precips.filter(p => p >= 2).length / Math.max(1, precips.length)) * 100);
+            const windPct = Math.round((winds.filter(w => w >= 40).length / Math.max(1, winds.length)) * 100);
+            const coldPct = Math.round((mins.filter(t => t <= 6).length / Math.max(1, mins.length)) * 100);
+            const wetPct = Math.round((precips.filter(p => p >= 0.4).length / Math.max(1, precips.length)) * 100);
+            stopResults.push({
+              legLabel,
+              minT: mins.length ? Math.round(avg(mins)) : null,
+              maxT: maxs.length ? Math.round(avg(maxs)) : null,
+              rainPct, windPct, coldPct, wetPct
+            });
+          }
+        }
+        if (!stopResults.length) throw new Error('Sin datos climáticos');
+        const avgKey = k => Math.round(stopResults.reduce((a, r) => a + (r[k] || 0), 0) / stopResults.length);
+        const rainPct = avgKey('rainPct');
+        const windPct = avgKey('windPct');
+        const coldPct = avgKey('coldPct');
+        const wetPct = avgKey('wetPct');
+        const validMins = stopResults.map(r => r.minT).filter(v => v !== null);
+        const validMaxs = stopResults.map(r => r.maxT).filter(v => v !== null);
+        const dryPct = Math.max(0, Math.min(100, 100 - rainPct));
+        const estRainDays = Math.max(0, Math.round((rainPct / 100) * win.totalDays));
+        weatherReportCache = {
+          key,
+          status: 'ok',
+          data: {
+            mode: win.mode,
+            startIso: toIsoDate(win.start),
+            totalDays: win.totalDays,
+            dryPct, rainPct, windPct, coldPct, wetPct, estRainDays,
+            globalMin: validMins.length ? Math.min(...validMins) : null,
+            globalMax: validMaxs.length ? Math.max(...validMaxs) : null,
+            stops: stopResults
+          }
+        };
+      } catch (e) {
+        weatherReportCache = { key, status: 'error', data: null };
+      }
+    }
+
+    function buildWeatherReportHtml() {
+      const win = getTripDateWindow();
+      if (win.mode === 'past') return '';
+      if (win.mode === 'no-date') {
+        return `<div style="margin-top:16px;padding:10px 14px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;font-size:11.5px;color:#475569;">
+          <strong>Resumen climático:</strong> Sin fecha estimada de salida — cargá una fecha en la pestaña <strong>Moto</strong> para incluir el análisis climático del viaje.
+        </div>`;
+      }
+      const stops = pickWeatherSampleStops();
+      const key = stops.length ? weatherCacheKey(win, stops) : '';
+      if (weatherReportCache.key !== key || weatherReportCache.status === 'loading' || weatherReportCache.status === 'idle') {
+        return `<div style="margin-top:16px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#cbd5e1;font-size:12px;">
+          Consultando clima real en <strong>Open-Meteo</strong> (${win.mode === 'forecast' ? 'pronóstico diario' : 'promedio histórico 5 años'})…
+        </div>`;
+      }
+      if (weatherReportCache.status === 'error' || !weatherReportCache.data) {
+        return `<div style="margin-top:16px;padding:10px 14px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;font-size:11.5px;color:#991b1b;">
+          No se pudo consultar el resumen climático en Open-Meteo en este momento.
+        </div>`;
+      }
+      const d = weatherReportCache.data;
+      const srcLabel = d.mode === 'forecast' ? 'Pronóstico real' : 'Histórico 5 años';
+      let verdict = 'VIAJE FACTIBLE', subBadge = 'Riesgo bajo a moderado', gaugeLabel = `BUEN MARGEN · ${d.dryPct}%`;
+      if (d.dryPct < 45) { verdict = 'PRECAUCIÓN ALTA'; subBadge = 'Alta probabilidad de agua'; gaugeLabel = `RIESGO ALTO · ${d.dryPct}%`; }
+      else if (d.dryPct < 62) { verdict = 'VIAJE FACTIBLE'; subBadge = 'Riesgo moderado'; gaugeLabel = `ZONA LÍMITE · ${d.dryPct}%`; }
+      const tempTxt = (d.globalMin !== null && d.globalMax !== null)
+        ? `Mínimas de <strong>${d.globalMin}°C</strong> y máximas de <strong>${d.globalMax}°C</strong>.`
+        : '';
+      const tableRows = d.stops.slice(0, 4).map(st => {
+        const rk = classifyLegRisk(st.rainPct, st.windPct, st.coldPct);
+        const cond = summarizeConditionText(st.rainPct, st.windPct, st.coldPct, st.maxT || 20);
+        const tStr = (st.minT !== null && st.maxT !== null) ? `${st.minT}° / ${st.maxT}°C` : '—';
+        return `<tr>
+          <td style="padding:6px 4px 6px 0;border-bottom:1px solid #1e293b;color:#f8fafc;font-weight:600;">${escapeHtml(st.legLabel)}</td>
+          <td style="padding:6px 4px;border-bottom:1px solid #1e293b;color:#e2e8f0;white-space:nowrap;">${tStr}</td>
+          <td style="padding:6px 4px;border-bottom:1px solid #1e293b;"><span style="display:inline-block;font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;text-transform:uppercase;background:${rk.bg};color:${rk.fg};border:1px solid ${rk.bd};">${rk.label}</span></td>
+          <td style="padding:6px 0 6px 4px;border-bottom:1px solid #1e293b;color:#cbd5e1;">${cond}</td>
+        </tr>`;
+      }).join('');
+      const bar = (lbl, pct, col) => `
+        <div style="margin-bottom:9px;">
+          <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:3px;">
+            <span style="color:#cbd5e1;font-weight:600;">${lbl}</span>
+            <span style="color:#f8fafc;font-weight:800;">${pct}%</span>
+          </div>
+          <div style="height:7px;border-radius:999px;background:#1e293b;overflow:hidden;">
+            <div style="height:7px;border-radius:999px;width:${Math.max(2, Math.min(100, pct))}%;background:${col};"></div>
+          </div>
+        </div>`;
+      return `
+        <div style="margin-top:18px;background:#0b1120;color:#f8fafc;border-radius:14px;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;break-inside:avoid;">
+          <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#fbbf24;margin-bottom:10px;">Factibilidad Climática • Salida ${escapeHtml(d.startIso)} (${srcLabel})</div>
+          <div style="background:linear-gradient(135deg,#2d1e07 0%,#1c160c 55%,#16130e 100%);border:1.5px solid #92600e;border-radius:14px;padding:15px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:center;margin-bottom:12px;">
+            <div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                <span style="background:#d98a1f;color:#120c02;font-size:9.5px;font-weight:800;text-transform:uppercase;padding:3px 9px;border-radius:999px;">${verdict}</span>
+                <span style="background:rgba(251,191,36,0.08);color:#e5d5b7;border:1px solid rgba(251,191,36,0.35);font-size:9.5px;font-weight:700;text-transform:uppercase;padding:2.5px 9px;border-radius:999px;">${subBadge}</span>
+              </div>
+              <div style="font-size:19px;font-weight:800;line-height:1.22;margin-bottom:6px;">${d.dryPct}% días secos estimados</div>
+              <div style="font-size:11.5px;color:#cbd5e1;line-height:1.4;">${tempTxt} ${d.rainPct >= 30 ? 'Se recomienda traje de lluvia termosellado y margen horario en ruta.' : 'Buen margen climático general para viajar en moto.'}</div>
+            </div>
+            <div style="background:rgba(9,13,22,0.72);border:1px solid rgba(148,163,184,0.16);border-radius:11px;padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;margin-bottom:7px;">
+                <span style="color:#cbd5e1;font-weight:600;">Índice climático</span>
+                <span style="color:#f8fafc;font-weight:800;">${gaugeLabel}</span>
+              </div>
+              <div style="position:relative;height:10px;border-radius:999px;background:linear-gradient(90deg,#ef4444 0%,#f59e0b 45%,#84cc16 78%,#10b981 100%);margin-bottom:5px;">
+                <div style="position:absolute;top:-3px;left:${Math.max(2, Math.min(96, d.dryPct))}%;width:4px;height:16px;background:#fff;border:1px solid #020617;border-radius:2px;"></div>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;margin-bottom:10px;">
+                <span>Riesgo alto</span><span>Zona límite</span><span>Buen margen</span>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid rgba(148,163,184,0.16);padding-top:8px;">
+                <div><div style="font-size:9px;color:#94a3b8;">Fuente</div><div style="font-size:12.5px;font-weight:800;color:#5eead4;">${srcLabel}</div></div>
+                <div><div style="font-size:9px;color:#94a3b8;">Prob. de lluvia</div><div style="font-size:12.5px;font-weight:800;color:#fb923c;">${d.rainPct}% · ~${d.estRainDays}d</div></div>
+              </div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:12px;">
+              <div style="font-size:11.5px;font-weight:800;margin-bottom:8px;">Resumen climático por tramo</div>
+              <div style="overflow-x:auto;">
+                <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+                  <thead><tr style="color:#94a3b8;font-size:9px;text-transform:uppercase;text-align:left;"><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Tramo</th><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Mín/Máx</th><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Riesgo</th><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Condición</th></tr></thead>
+                  <tbody>${tableRows}</tbody>
+                </table>
+              </div>
+            </div>
+            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:12px;">
+              <div style="font-size:11.5px;font-weight:800;margin-bottom:8px;">Probabilidad de escenarios</div>
+              ${bar('Asfalto húmedo / niebla', d.wetPct, '#f97316')}
+              ${bar('Lluvia (&gt; 2 mm en el día)', d.rainPct, '#f59e0b')}
+              ${bar('Viento fuerte (&gt; 40 km/h)', d.windPct, '#eab308')}
+              ${bar('Frío intenso (&lt; 6 °C)', d.coldPct, '#10b981')}
+            </div>
+          </div>
+          <div style="font-size:9.5px;color:#64748b;margin-top:8px;">Datos automáticos vía Open-Meteo (sin pronóstico estacional tipo ENSO). Confirmar el pronóstico oficial días antes de salir.</div>
+        </div>`;
+    }
+
+
     function buildReportInnerHtml(includeMapDiv = true) {
       const dist = state.totalDistanceKm || 0;
       const hours = dist / Math.max(20, Number(state.moto.avgSpeedKmh) || 85);
@@ -3906,6 +4167,8 @@ ${trkPoints}
             </div>
           </div>
 
+          <div id="reportWeatherSlot">${buildWeatherReportHtml()}</div>
+
           ${buildBudgetReportHtml()}
 
           <div style="margin-top:18px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -3992,6 +4255,14 @@ ${trkPoints}
           requestAnimationFrame(initReportMap);
         }
       });
+      if (typeof ensureReportWeather === 'function') {
+        ensureReportWeather().then(() => {
+          const slot = document.getElementById('reportWeatherSlot');
+          if (slot && !modal.classList.contains('hidden')) {
+            slot.innerHTML = buildWeatherReportHtml();
+          }
+        }).catch(() => {});
+      }
     }
 
     function mercatorLngToX(lng, z) {
