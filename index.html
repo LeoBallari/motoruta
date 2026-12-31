@@ -387,6 +387,7 @@
       body.report-open { background: #fff !important; display: block !important; min-height: 0 !important; }
       body.report-open > *:not(#reportModal) { display: none !important; }
       #reportModal { position: static !important; display: block !important; background: #fff !important; padding: 0 !important; overflow: visible !important; backdrop-filter: none !important; }
+      #reportWeatherSlot > div { break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       #reportDialog, #reportPrintable { display: block !important; overflow: visible !important; max-height: none !important; width: 100% !important; max-width: 100% !important; box-shadow: none !important; border: none !important; }
       #reportPrintable { padding: 0 !important; }
       #reportMap { height: 320px !important; page-break-inside: avoid; }
@@ -3837,9 +3838,9 @@ ${trkPoints}
 
     function classifyLegRisk(rainPct, windPct, coldPct) {
       const score = rainPct * 0.55 + windPct * 0.25 + coldPct * 0.20;
-      if (score >= 42 || rainPct >= 55) return { label: 'Mod-Alto', bg: 'rgba(239,68,68,0.18)', fg: '#fca5a5', bd: 'rgba(248,113,113,0.4)' };
-      if (score >= 22 || rainPct >= 30) return { label: 'Moderado', bg: 'rgba(245,158,11,0.18)', fg: '#fcd34d', bd: 'rgba(251,191,36,0.4)' };
-      return { label: 'Bajo', bg: 'rgba(16,185,129,0.18)', fg: '#6ee7b7', bd: 'rgba(52,211,153,0.35)' };
+      if (score >= 42 || rainPct >= 55) return { label: 'Mod-Alto', bg: '#fef2f2', fg: '#b91c1c', bd: '#fecaca' };
+      if (score >= 22 || rainPct >= 30) return { label: 'Moderado', bg: '#fffbeb', fg: '#b45309', bd: '#fde68a' };
+      return { label: 'Bajo', bg: '#ecfdf5', fg: '#047857', bd: '#a7f3d0' };
     }
 
     function summarizeConditionText(rainPct, windPct, coldPct, maxT) {
@@ -3958,8 +3959,8 @@ ${trkPoints}
       const stops = pickWeatherSampleStops();
       const key = stops.length ? weatherCacheKey(win, stops) : '';
       if (weatherReportCache.key !== key || weatherReportCache.status === 'loading' || weatherReportCache.status === 'idle') {
-        return `<div style="margin-top:16px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#0f172a;color:#cbd5e1;font-size:12px;">
-          Consultando clima real en <strong>Open-Meteo</strong> (${win.mode === 'forecast' ? 'pronóstico diario' : 'promedio histórico 5 años'})…
+        return `<div style="margin-top:16px;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#475569;font-size:12px;">
+          Consultando clima real en <strong style="color:#0f172a;">Open-Meteo</strong> (${win.mode === 'forecast' ? 'pronóstico diario' : 'promedio histórico 5 años'})…
         </div>`;
       }
       if (weatherReportCache.status === 'error' || !weatherReportCache.data) {
@@ -3970,73 +3971,80 @@ ${trkPoints}
       const d = weatherReportCache.data;
       const srcLabel = d.mode === 'forecast' ? 'Pronóstico real' : 'Histórico 5 años';
       let verdict = 'VIAJE FACTIBLE', subBadge = 'Riesgo bajo a moderado', gaugeLabel = `BUEN MARGEN · ${d.dryPct}%`;
-      if (d.dryPct < 45) { verdict = 'PRECAUCIÓN ALTA'; subBadge = 'Alta probabilidad de agua'; gaugeLabel = `RIESGO ALTO · ${d.dryPct}%`; }
-      else if (d.dryPct < 62) { verdict = 'VIAJE FACTIBLE'; subBadge = 'Riesgo moderado'; gaugeLabel = `ZONA LÍMITE · ${d.dryPct}%`; }
+      let heroBg = 'linear-gradient(135deg,#fffbeb 0%,#ffffff 65%,#f8fafc 100%)', heroBd = '#fcd34d';
+      let pillBg = '#fef3c7', pillFg = '#92400e', pillBd = '#f59e0b';
+      if (d.dryPct < 45) {
+        verdict = 'PRECAUCIÓN ALTA'; subBadge = 'Alta probabilidad de agua'; gaugeLabel = `RIESGO ALTO · ${d.dryPct}%`;
+        heroBg = 'linear-gradient(135deg,#fef2f2 0%,#ffffff 65%,#f8fafc 100%)'; heroBd = '#fca5a5';
+        pillBg = '#fee2e2'; pillFg = '#b91c1c'; pillBd = '#ef4444';
+      } else if (d.dryPct < 62) {
+        verdict = 'VIAJE FACTIBLE'; subBadge = 'Riesgo moderado'; gaugeLabel = `ZONA LÍMITE · ${d.dryPct}%`;
+      }
       const tempTxt = (d.globalMin !== null && d.globalMax !== null)
-        ? `Mínimas de <strong>${d.globalMin}°C</strong> y máximas de <strong>${d.globalMax}°C</strong>.`
+        ? `Mínimas de <strong style="color:#0f172a;">${d.globalMin}°C</strong> y máximas de <strong style="color:#0f172a;">${d.globalMax}°C</strong>.`
         : '';
       const tableRows = d.stops.slice(0, 4).map(st => {
         const rk = classifyLegRisk(st.rainPct, st.windPct, st.coldPct);
         const cond = summarizeConditionText(st.rainPct, st.windPct, st.coldPct, st.maxT || 20);
         const tStr = (st.minT !== null && st.maxT !== null) ? `${st.minT}° / ${st.maxT}°C` : '—';
         return `<tr>
-          <td style="padding:6px 4px 6px 0;border-bottom:1px solid #1e293b;color:#f8fafc;font-weight:600;">${escapeHtml(st.legLabel)}</td>
-          <td style="padding:6px 4px;border-bottom:1px solid #1e293b;color:#e2e8f0;white-space:nowrap;">${tStr}</td>
-          <td style="padding:6px 4px;border-bottom:1px solid #1e293b;"><span style="display:inline-block;font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;text-transform:uppercase;background:${rk.bg};color:${rk.fg};border:1px solid ${rk.bd};">${rk.label}</span></td>
-          <td style="padding:6px 0 6px 4px;border-bottom:1px solid #1e293b;color:#cbd5e1;">${cond}</td>
+          <td style="padding:6px 4px 6px 0;border-bottom:1px solid #e2e8f0;color:#0f172a;font-weight:600;">${escapeHtml(st.legLabel)}</td>
+          <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;color:#334155;white-space:nowrap;">${tStr}</td>
+          <td style="padding:6px 4px;border-bottom:1px solid #e2e8f0;"><span style="display:inline-block;font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;text-transform:uppercase;background:${rk.bg};color:${rk.fg};border:1px solid ${rk.bd};">${rk.label}</span></td>
+          <td style="padding:6px 0 6px 4px;border-bottom:1px solid #e2e8f0;color:#475569;">${cond}</td>
         </tr>`;
       }).join('');
       const bar = (lbl, pct, col) => `
         <div style="margin-bottom:9px;">
           <div style="display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:3px;">
-            <span style="color:#cbd5e1;font-weight:600;">${lbl}</span>
-            <span style="color:#f8fafc;font-weight:800;">${pct}%</span>
+            <span style="color:#334155;font-weight:600;">${lbl}</span>
+            <span style="color:#0f172a;font-weight:800;">${pct}%</span>
           </div>
-          <div style="height:7px;border-radius:999px;background:#1e293b;overflow:hidden;">
+          <div style="height:7px;border-radius:999px;background:#e2e8f0;overflow:hidden;">
             <div style="height:7px;border-radius:999px;width:${Math.max(2, Math.min(100, pct))}%;background:${col};"></div>
           </div>
         </div>`;
       return `
-        <div style="margin-top:18px;background:#0b1120;color:#f8fafc;border-radius:14px;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;break-inside:avoid;">
-          <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#fbbf24;margin-bottom:10px;">Factibilidad Climática • Salida ${escapeHtml(d.startIso)} (${srcLabel})</div>
-          <div style="background:linear-gradient(135deg,#2d1e07 0%,#1c160c 55%,#16130e 100%);border:1.5px solid #92600e;border-radius:14px;padding:15px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:center;margin-bottom:12px;">
+        <div style="margin-top:18px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:14px;padding:16px;font-family:Inter,system-ui,-apple-system,sans-serif;break-inside:avoid;page-break-inside:avoid;">
+          <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#b45309;margin-bottom:10px;">Factibilidad Climática • Salida ${escapeHtml(d.startIso)} (${srcLabel})</div>
+          <div style="background:${heroBg};border:1.5px solid ${heroBd};border-radius:14px;padding:15px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;align-items:center;margin-bottom:12px;">
             <div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-                <span style="background:#d98a1f;color:#120c02;font-size:9.5px;font-weight:800;text-transform:uppercase;padding:3px 9px;border-radius:999px;">${verdict}</span>
-                <span style="background:rgba(251,191,36,0.08);color:#e5d5b7;border:1px solid rgba(251,191,36,0.35);font-size:9.5px;font-weight:700;text-transform:uppercase;padding:2.5px 9px;border-radius:999px;">${subBadge}</span>
+                <span style="background:${pillBg};color:${pillFg};border:1px solid ${pillBd};font-size:9.5px;font-weight:800;text-transform:uppercase;padding:2.5px 9px;border-radius:999px;">${verdict}</span>
+                <span style="background:#ffffff;color:#475569;border:1px solid #cbd5e1;font-size:9.5px;font-weight:700;text-transform:uppercase;padding:2.5px 9px;border-radius:999px;">${subBadge}</span>
               </div>
-              <div style="font-size:19px;font-weight:800;line-height:1.22;margin-bottom:6px;">${d.dryPct}% días secos estimados</div>
-              <div style="font-size:11.5px;color:#cbd5e1;line-height:1.4;">${tempTxt} ${d.rainPct >= 30 ? 'Se recomienda traje de lluvia termosellado y margen horario en ruta.' : 'Buen margen climático general para viajar en moto.'}</div>
+              <div style="font-size:19px;font-weight:800;line-height:1.22;color:#0f172a;margin-bottom:6px;">${d.dryPct}% días secos estimados</div>
+              <div style="font-size:11.5px;color:#334155;line-height:1.4;">${tempTxt} ${d.rainPct >= 30 ? 'Se recomienda traje de lluvia termosellado y margen horario en ruta.' : 'Buen margen climático general para viajar en moto.'}</div>
             </div>
-            <div style="background:rgba(9,13,22,0.72);border:1px solid rgba(148,163,184,0.16);border-radius:11px;padding:12px;">
+            <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:11px;padding:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;margin-bottom:7px;">
-                <span style="color:#cbd5e1;font-weight:600;">Índice climático</span>
-                <span style="color:#f8fafc;font-weight:800;">${gaugeLabel}</span>
+                <span style="color:#475569;font-weight:600;">Índice climático</span>
+                <span style="color:#0f172a;font-weight:800;">${gaugeLabel}</span>
               </div>
               <div style="position:relative;height:10px;border-radius:999px;background:linear-gradient(90deg,#ef4444 0%,#f59e0b 45%,#84cc16 78%,#10b981 100%);margin-bottom:5px;">
-                <div style="position:absolute;top:-3px;left:${Math.max(2, Math.min(96, d.dryPct))}%;width:4px;height:16px;background:#fff;border:1px solid #020617;border-radius:2px;"></div>
+                <div style="position:absolute;top:-3px;left:${Math.max(2, Math.min(96, d.dryPct))}%;width:4px;height:16px;background:#0f172a;border:1.5px solid #ffffff;box-shadow:0 0 0 1px #0f172a;border-radius:2px;"></div>
               </div>
-              <div style="display:flex;justify-content:space-between;font-size:9px;color:#94a3b8;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;font-size:9px;color:#64748b;margin-bottom:10px;">
                 <span>Riesgo alto</span><span>Zona límite</span><span>Buen margen</span>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid rgba(148,163,184,0.16);padding-top:8px;">
-                <div><div style="font-size:9px;color:#94a3b8;">Fuente</div><div style="font-size:12.5px;font-weight:800;color:#5eead4;">${srcLabel}</div></div>
-                <div><div style="font-size:9px;color:#94a3b8;">Prob. de lluvia</div><div style="font-size:12.5px;font-weight:800;color:#fb923c;">${d.rainPct}% · ~${d.estRainDays}d</div></div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid #e2e8f0;padding-top:8px;">
+                <div><div style="font-size:9px;color:#64748b;">Fuente</div><div style="font-size:12.5px;font-weight:800;color:#0f766e;">${srcLabel}</div></div>
+                <div><div style="font-size:9px;color:#64748b;">Prob. de lluvia</div><div style="font-size:12.5px;font-weight:800;color:#c2410c;">${d.rainPct}% · ~${d.estRainDays}d</div></div>
               </div>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
-            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:12px;">
-              <div style="font-size:11.5px;font-weight:800;margin-bottom:8px;">Resumen climático por tramo</div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+              <div style="font-size:11.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">Resumen climático por tramo</div>
               <div style="overflow-x:auto;">
                 <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
-                  <thead><tr style="color:#94a3b8;font-size:9px;text-transform:uppercase;text-align:left;"><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Tramo</th><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Mín/Máx</th><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Riesgo</th><th style="padding-bottom:6px;border-bottom:1px solid #1e293b;">Condición</th></tr></thead>
+                  <thead><tr style="color:#475569;font-size:9px;text-transform:uppercase;text-align:left;"><th style="padding-bottom:6px;border-bottom:1px solid #cbd5e1;">Tramo</th><th style="padding-bottom:6px;border-bottom:1px solid #cbd5e1;">Mín/Máx</th><th style="padding-bottom:6px;border-bottom:1px solid #cbd5e1;">Riesgo</th><th style="padding-bottom:6px;border-bottom:1px solid #cbd5e1;">Condición</th></tr></thead>
                   <tbody>${tableRows}</tbody>
                 </table>
               </div>
             </div>
-            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:12px;">
-              <div style="font-size:11.5px;font-weight:800;margin-bottom:8px;">Probabilidad de escenarios</div>
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;">
+              <div style="font-size:11.5px;font-weight:800;color:#0f172a;margin-bottom:8px;">Probabilidad de escenarios</div>
               ${bar('Asfalto húmedo / niebla', d.wetPct, '#f97316')}
               ${bar('Lluvia (&gt; 2 mm en el día)', d.rainPct, '#f59e0b')}
               ${bar('Viento fuerte (&gt; 40 km/h)', d.windPct, '#eab308')}
@@ -4458,7 +4466,7 @@ ${trkPoints}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
   <style>
     body{max-width:960px;margin:24px auto;padding:0 16px;background:#fff;font-family:Inter,system-ui,-apple-system,sans-serif;}
-    @media print { #reportMap { height: 320px !important; page-break-inside: avoid; } }
+    @media print { #reportMap { height: 320px !important; page-break-inside: avoid; } #reportWeatherSlot > div { break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
 <body>
