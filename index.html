@@ -1243,11 +1243,13 @@
             <button type="button" id="btnSearchLodging" style="font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:0.45rem;border:none;background:#4f46e5;color:#fff;cursor:pointer;">
               Sugerir alojamientos
             </button>
-            <div style="display:flex;align-items:center;gap:0.35rem;">
-              <a id="lodgingLinkMaps" href="#" target="_blank" rel="noopener" class="lodging-ext-link">Maps</a>
-              <a id="lodgingLinkBooking" href="#" target="_blank" rel="noopener" class="lodging-ext-link">Booking</a>
+            <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+              <a id="lodgingLinkMaps" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Abrir zona en Google Maps">Maps</a>
+              <a id="lodgingLinkGoogleHotels" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Buscar en Google Hoteles con fechas y huéspedes">G. Hoteles</a>
+              <a id="lodgingLinkBooking" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Buscar en Booking con fechas y huéspedes">Booking</a>
             </div>
           </div>
+          <div id="lodgingQueryHint" style="font-size:10.5px;color:#64748b;margin-top:2px;"></div>
           <div id="lodgingControls" class="lodging-hidden" style="display:flex;flex-direction:column;gap:0.35rem;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;flex-wrap:wrap;">
               <div id="lodgingFilterChips" style="display:flex;gap:0.25rem;flex-wrap:wrap;">
@@ -1584,7 +1586,7 @@
             <div class="font-bold text-slate-900 dark:text-white mb-1">Días est. y alojamientos</div>
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li>La tarjeta superior <strong>Días est.</strong> cuenta los días según tus puntos <strong>Noche / Dormir</strong> y cantidad de noches.</li>
-              <li>En <strong>Editar → Noche</strong>, usá <strong>Sugerir alojamientos</strong> (filtros por tipo y radio, <strong>+ Nota</strong>) o abrí <strong>Maps / Booking</strong> con tus fechas.</li>
+              <li>En <strong>Editar → Noche</strong>, usá <strong>Sugerir alojamientos</strong> (filtros por tipo y radio, <strong>+ Nota</strong>) o abrí <strong>Maps</strong> (ubicación), <strong>G. Hoteles</strong> o <strong>Booking</strong> (pre-carga tus fechas y la cantidad de viajeros desde <strong>Config</strong> o los <strong>integrantes</strong> de la ruta).</li>
               <li>En la pestaña <strong>Moto</strong> cargás la fecha de salida opcional para el Informe.</li>
             </ul>
           </div>
@@ -5427,24 +5429,75 @@ ${trkPoints}
       };
     }
 
+    function getLodgingGuestCount() {
+      const cfgTravelers = Math.max(1, Math.round(Number(state.budget && state.budget.travelers) || 1));
+      let membersCount = 0;
+      if (Array.isArray(state.members) && state.members.length > 0) {
+        membersCount = state.members.length;
+      } else if (typeof communityRoutesCache !== 'undefined' && Array.isArray(communityRoutesCache) && state.title) {
+        const curTitle = String(state.title).trim().toLowerCase();
+        const match = communityRoutesCache.find(r =>
+          r && r.title && String(r.title).trim().toLowerCase() === curTitle &&
+          Array.isArray(r.members) && r.members.length > 0
+        );
+        if (match) membersCount = match.members.length;
+      }
+      if (cfgTravelers > 1) return { count: Math.min(30, cfgTravelers), source: 'config' };
+      if (membersCount > 0) return { count: Math.min(30, membersCount), source: 'integrantes' };
+      return { count: 1, source: 'default' };
+    }
+
     function updateLodgingExternalLinks() {
       const nameRaw = document.getElementById('editWpName')?.value || '';
       const city = cityOnly(nameRaw) || nameRaw.trim();
       const lat = Number(document.getElementById('editWpLat')?.value);
       const lng = Number(document.getElementById('editWpLng')?.value);
       const mapsLink = document.getElementById('lodgingLinkMaps');
+      const gHotelsLink = document.getElementById('lodgingLinkGoogleHotels');
       const bookLink = document.getElementById('lodgingLinkBooking');
+      const hintEl = document.getElementById('lodgingQueryHint');
+
+      const range = getLodgingDateRange();
+      const guestInfo = getLodgingGuestCount();
+      const guests = guestInfo.count;
+      const guestTxt = guests === 1 ? '1 persona' : `${guests} personas`;
+
       if (mapsLink) {
-        const q = encodeURIComponent(city ? `alojamiento en ${city}` : 'alojamiento');
+        const baseQ = city ? `alojamiento en ${city}` : 'alojamiento';
+        const q = encodeURIComponent(baseQ);
         mapsLink.href = isFinite(lat) && isFinite(lng)
           ? `https://www.google.com/maps/search/${q}/@${lat.toFixed(4)},${lng.toFixed(4)},13z`
           : `https://www.google.com/maps/search/${q}`;
+        mapsLink.title = 'Google Maps no admite fechas/huéspedes por URL; usá G. Hoteles o Booking para pre-cargarlos.';
+      }
+      if (gHotelsLink) {
+        let gq = city ? `alojamiento en ${city}` : 'alojamiento';
+        if (range) gq += ` del ${range.checkin} al ${range.checkout}`;
+        if (guests > 1) gq += ` para ${guestTxt}`;
+        gHotelsLink.href = `https://www.google.com/travel/hotels?q=${encodeURIComponent(gq)}&hl=es`;
+        gHotelsLink.title = `Google Hoteles: ${gq}`;
       }
       if (bookLink) {
-        let url = `https://www.booking.com/searchresults.es.html?ss=${encodeURIComponent(city || 'Argentina')}`;
-        const range = getLodgingDateRange();
+        let url = `https://www.booking.com/searchresults.es.html?ss=${encodeURIComponent(city || 'Argentina')}&group_adults=${guests}&no_rooms=1&group_children=0`;
         if (range) url += `&checkin=${range.checkin}&checkout=${range.checkout}`;
         bookLink.href = url;
+        bookLink.title = range
+          ? `Booking: ${range.checkin} → ${range.checkout} · ${guestTxt}`
+          : `Booking: ${guestTxt} (sin fecha de salida cargada)`;
+      }
+      if (hintEl) {
+        const parts = [];
+        if (range) {
+          const fmtShort = iso => {
+            const [, mm, dd] = iso.split('-');
+            return `${dd}/${mm}`;
+          };
+          parts.push(`📅 ${fmtShort(range.checkin)} → ${fmtShort(range.checkout)}`);
+        } else {
+          parts.push('📅 Sin fecha de salida (cargala en Moto)');
+        }
+        parts.push(`👥 ${guestTxt}${guestInfo.source === 'integrantes' ? ' (integrantes)' : guestInfo.source === 'config' ? ' (Config)' : ''}`);
+        hintEl.textContent = `Búsqueda en Booking / G. Hoteles: ${parts.join(' · ')}`;
       }
     }
 
@@ -5578,7 +5631,7 @@ ${trkPoints}
       const rad = document.getElementById('lodgingRadius');
       if (rad) rad.addEventListener('change', searchLodgingSuggestions);
       const nEl = document.getElementById('editWpNights');
-      if (nEl) nEl.addEventListener('change', updateLodgingExternalLinks);
+      if (nEl) { nEl.addEventListener('change', updateLodgingExternalLinks); nEl.addEventListener('input', updateLodgingExternalLinks); }
       const nmEl = document.getElementById('editWpName');
       if (nmEl) nmEl.addEventListener('input', updateLodgingExternalLinks);
       document.querySelectorAll('#lodgingFilterChips .lodging-chip').forEach(chip => {
