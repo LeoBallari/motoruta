@@ -437,6 +437,9 @@
     .lodging-list { max-height:175px; overflow-y:auto; display:flex; flex-direction:column; gap:0.3rem; }
     .lodging-item { display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.38rem 0.5rem; border-radius:0.45rem; background:#fff; border:1px solid #e2e8f0; font-size:11.5px; }
     html.dark .lodging-item { background:#0f172a; border-color:#334155; color:#e2e8f0; }
+    html.dark #lodgingSmartOpts { color: #cbd5e1 !important; }
+    html.dark #lodgingSmartOpts select { background: #1e293b !important; color: #f8fafc !important; border-color: #475569 !important; }
+    html.dark #lodgingQueryHint { color: #94a3b8 !important; }
     .lodging-ext-link { font-size:10.5px; font-weight:600; padding:3px 7px; border-radius:0.45rem; border:1px solid #cbd5e1; background:#fff; color:#334155; text-decoration:none; white-space:nowrap; }
     .lodging-ext-link:hover { border-color:#4f46e5; color:#4f46e5; }
     html.dark .lodging-ext-link { background:#1e293b; border-color:#475569; color:#e2e8f0; }
@@ -1246,10 +1249,30 @@
             <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
               <a id="lodgingLinkMaps" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Abrir zona en Google Maps">Maps</a>
               <a id="lodgingLinkGoogleHotels" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Buscar en Google Hoteles con fechas y huéspedes">G. Hoteles</a>
-              <a id="lodgingLinkBooking" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Buscar en Booking con fechas y huéspedes">Booking</a>
+              <a id="lodgingLinkBooking" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Buscar en Booking con fechas, huéspedes, habitaciones, cochera y tope USD">Booking</a>
+              <a id="lodgingLinkAirbnb" href="#" target="_blank" rel="noopener" class="lodging-ext-link" title="Buscar en Airbnb con fechas, huéspedes y tope USD por noche">Airbnb</a>
             </div>
           </div>
-          <div id="lodgingQueryHint" style="font-size:10.5px;color:#64748b;margin-top:2px;"></div>
+          <div id="lodgingSmartOpts" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:4px;font-size:10.5px;color:#475569;">
+            <label style="display:inline-flex;align-items:center;gap:3px;">
+              <span>Base:</span>
+              <select id="lodgingRoomMode" style="font-size:10.5px;padding:1px 4px;border-radius:4px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;">
+                <option value="auto">Auto</option>
+                <option value="double">Doble (x2)</option>
+                <option value="triple">Triple (x3)</option>
+                <option value="single_unit">1 hab. / casa</option>
+              </select>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;">
+              <input id="lodgingOptParking" type="checkbox" checked />
+              <span>Cochera</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:3px;cursor:pointer;">
+              <input id="lodgingOptBudget" type="checkbox" checked />
+              <span>Tope USD/noche</span>
+            </label>
+          </div>
+          <div id="lodgingQueryHint" style="font-size:10.5px;color:#64748b;margin-top:2px;line-height:1.35;"></div>
           <div id="lodgingControls" class="lodging-hidden" style="display:flex;flex-direction:column;gap:0.35rem;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.35rem;flex-wrap:wrap;">
               <div id="lodgingFilterChips" style="display:flex;gap:0.25rem;flex-wrap:wrap;">
@@ -1586,7 +1609,7 @@
             <div class="font-bold text-slate-900 dark:text-white mb-1">Días est. y alojamientos</div>
             <ul class="flex flex-col gap-1" style="padding-left:14px;list-style:disc;">
               <li>La tarjeta superior <strong>Días est.</strong> cuenta los días según tus puntos <strong>Noche / Dormir</strong> y cantidad de noches.</li>
-              <li>En <strong>Editar → Noche</strong>, usá <strong>Sugerir alojamientos</strong> (filtros por tipo y radio, <strong>+ Nota</strong>) o abrí <strong>Maps</strong> (ubicación), <strong>G. Hoteles</strong> o <strong>Booking</strong> (pre-carga tus fechas y la cantidad de viajeros desde <strong>Config</strong> o los <strong>integrantes</strong> de la ruta).</li>
+              <li>En <strong>Editar → Noche</strong>, usá <strong>Sugerir alojamientos</strong> (filtros por tipo y radio, <strong>+ Nota</strong>) o abrí <strong>Maps</strong> (ubicación), <strong>G. Hoteles</strong>, <strong>Booking</strong> o <strong>Airbnb</strong> (pre-carga fechas, personas desde <strong>Config</strong> o <strong>integrantes</strong>, reparto inteligente de habitaciones doble/triple, cochera y tope máximo en USD por noche calculado por persona).</li>
               <li>En la pestaña <strong>Moto</strong> cargás la fecha de salida opcional para el Informe.</li>
             </ul>
           </div>
@@ -5447,6 +5470,39 @@ ${trkPoints}
       return { count: 1, source: 'default' };
     }
 
+    function computeSmartRoomPlan(guests, mode) {
+      const g = Math.max(1, Math.round(guests || 1));
+      if (g === 1) return { rooms: 1, label: '1 hab. single' };
+      if (mode === 'single_unit') return { rooms: 1, label: `1 hab./casa (${g} pers.)` };
+      if (mode === 'double') {
+        const rooms = Math.ceil(g / 2);
+        const doubles = Math.floor(g / 2);
+        const rem = g % 2;
+        const desc = rem ? `${doubles} doble${doubles > 1 ? 's' : ''} + 1 single` : `${doubles} doble${doubles > 1 ? 's' : ''}`;
+        return { rooms, label: `${rooms} hab.: ${desc}` };
+      }
+      if (mode === 'triple' || (mode === 'auto' && g >= 5)) {
+        const rooms = Math.ceil(g / 3);
+        const triples = Math.floor(g / 3);
+        const rem = g % 3;
+        let desc = triples > 0 ? `${triples} triple${triples > 1 ? 's' : ''}` : '';
+        if (rem === 2) desc = desc ? `${desc} + 1 doble` : '1 doble';
+        else if (rem === 1) {
+          if (triples >= 1) {
+            const adjTriples = triples - 1;
+            desc = adjTriples > 0 ? `${adjTriples} triple${adjTriples > 1 ? 's' : ''} + 2 dobles` : '2 dobles';
+          } else {
+            desc += ' + 1 single';
+          }
+        }
+        return { rooms, label: `${rooms} hab.: ${desc}` };
+      }
+      // auto for 2..4 guests
+      if (g === 2) return { rooms: 1, label: '1 hab. doble' };
+      if (g === 3) return { rooms: 1, label: '1 hab. triple' };
+      return { rooms: 2, label: '2 hab.: 2 dobles' };
+    }
+
     function updateLodgingExternalLinks() {
       const nameRaw = document.getElementById('editWpName')?.value || '';
       const city = cityOnly(nameRaw) || nameRaw.trim();
@@ -5455,12 +5511,21 @@ ${trkPoints}
       const mapsLink = document.getElementById('lodgingLinkMaps');
       const gHotelsLink = document.getElementById('lodgingLinkGoogleHotels');
       const bookLink = document.getElementById('lodgingLinkBooking');
+      const airbnbLink = document.getElementById('lodgingLinkAirbnb');
       const hintEl = document.getElementById('lodgingQueryHint');
+
+      const roomMode = document.getElementById('lodgingRoomMode')?.value || 'auto';
+      const wantParking = Boolean(document.getElementById('lodgingOptParking')?.checked);
+      const wantBudget = Boolean(document.getElementById('lodgingOptBudget')?.checked);
 
       const range = getLodgingDateRange();
       const guestInfo = getLodgingGuestCount();
       const guests = guestInfo.count;
       const guestTxt = guests === 1 ? '1 persona' : `${guests} personas`;
+      const plan = computeSmartRoomPlan(guests, roomMode);
+
+      const perPersonUsd = Math.max(0, Number(state.budget && state.budget.lodgingPerNightUsd) || 0);
+      const totalMaxUsd = (wantBudget && perPersonUsd > 0) ? Math.round(perPersonUsd * guests) : 0;
 
       if (mapsLink) {
         const baseQ = city ? `alojamiento en ${city}` : 'alojamiento';
@@ -5468,22 +5533,41 @@ ${trkPoints}
         mapsLink.href = isFinite(lat) && isFinite(lng)
           ? `https://www.google.com/maps/search/${q}/@${lat.toFixed(4)},${lng.toFixed(4)},13z`
           : `https://www.google.com/maps/search/${q}`;
-        mapsLink.title = 'Google Maps no admite fechas/huéspedes por URL; usá G. Hoteles o Booking para pre-cargarlos.';
+        mapsLink.title = 'Google Maps no admite fechas, huéspedes ni precio por URL; usá G. Hoteles, Booking o Airbnb.';
       }
       if (gHotelsLink) {
         let gq = city ? `alojamiento en ${city}` : 'alojamiento';
         if (range) gq += ` del ${range.checkin} al ${range.checkout}`;
         if (guests > 1) gq += ` para ${guestTxt}`;
+        if (totalMaxUsd > 0) gq += ` hasta USD ${totalMaxUsd} por noche`;
+        if (wantParking) gq += ' con estacionamiento';
         gHotelsLink.href = `https://www.google.com/travel/hotels?q=${encodeURIComponent(gq)}&hl=es`;
         gHotelsLink.title = `Google Hoteles: ${gq}`;
       }
       if (bookLink) {
-        let url = `https://www.booking.com/searchresults.es.html?ss=${encodeURIComponent(city || 'Argentina')}&group_adults=${guests}&no_rooms=1&group_children=0`;
+        let url = `https://www.booking.com/searchresults.es.html?ss=${encodeURIComponent(city || 'Argentina')}&group_adults=${guests}&no_rooms=${plan.rooms}&group_children=0&selected_currency=USD`;
         if (range) url += `&checkin=${range.checkin}&checkout=${range.checkout}`;
+        const nfltParts = [];
+        if (totalMaxUsd > 0) nfltParts.push(`price=USD-0-${totalMaxUsd}-1`);
+        if (wantParking) nfltParts.push('hotelfacility=2');
+        if (nfltParts.length) url += `&nflt=${encodeURIComponent(nfltParts.join(';'))}`;
         bookLink.href = url;
-        bookLink.title = range
-          ? `Booking: ${range.checkin} → ${range.checkout} · ${guestTxt}`
-          : `Booking: ${guestTxt} (sin fecha de salida cargada)`;
+        const tParts = [guestTxt, plan.label];
+        if (range) tParts.unshift(`${range.checkin} → ${range.checkout}`);
+        if (totalMaxUsd > 0) tParts.push(`máx. USD ${totalMaxUsd}/n`);
+        if (wantParking) tParts.push('con cochera');
+        bookLink.title = `Booking: ${tParts.join(' · ')}`;
+      }
+      if (airbnbLink) {
+        const slug = (city || 'Argentina').trim().replace(/\s+/g, '-').replace(/,+/g, '');
+        let aUrl = `https://www.airbnb.com/s/${encodeURIComponent(slug)}/homes?adults=${guests}`;
+        if (range) aUrl += `&checkin=${range.checkin}&checkout=${range.checkout}`;
+        if (totalMaxUsd > 0) aUrl += `&price_max=${totalMaxUsd}`;
+        airbnbLink.href = aUrl;
+        const aParts = [guestTxt];
+        if (range) aParts.unshift(`${range.checkin} → ${range.checkout}`);
+        if (totalMaxUsd > 0) aParts.push(`máx. USD ${totalMaxUsd}/n`);
+        airbnbLink.title = `Airbnb: ${aParts.join(' · ')}`;
       }
       if (hintEl) {
         const parts = [];
@@ -5494,10 +5578,13 @@ ${trkPoints}
           };
           parts.push(`📅 ${fmtShort(range.checkin)} → ${fmtShort(range.checkout)}`);
         } else {
-          parts.push('📅 Sin fecha de salida (cargala en Moto)');
+          parts.push('📅 Sin fecha (cargala en Moto)');
         }
-        parts.push(`👥 ${guestTxt}${guestInfo.source === 'integrantes' ? ' (integrantes)' : guestInfo.source === 'config' ? ' (Config)' : ''}`);
-        hintEl.textContent = `Búsqueda en Booking / G. Hoteles: ${parts.join(' · ')}`;
+        const srcTag = guestInfo.source === 'integrantes' ? 'integrantes' : guestInfo.source === 'config' ? 'Config' : '';
+        parts.push(`👥 ${guestTxt}${srcTag ? ` (${srcTag})` : ''} · ${plan.label}`);
+        if (totalMaxUsd > 0) parts.push(`💰 máx. USD ${totalMaxUsd}/n (${perPersonUsd}/p)`);
+        if (wantParking) parts.push('🅿️ cochera');
+        hintEl.textContent = parts.join(' · ');
       }
     }
 
@@ -5632,6 +5719,10 @@ ${trkPoints}
       if (rad) rad.addEventListener('change', searchLodgingSuggestions);
       const nEl = document.getElementById('editWpNights');
       if (nEl) { nEl.addEventListener('change', updateLodgingExternalLinks); nEl.addEventListener('input', updateLodgingExternalLinks); }
+      ['lodgingRoomMode', 'lodgingOptParking', 'lodgingOptBudget'].forEach(oid => {
+        const el = document.getElementById(oid);
+        if (el) el.addEventListener('change', updateLodgingExternalLinks);
+      });
       const nmEl = document.getElementById('editWpName');
       if (nmEl) nmEl.addEventListener('input', updateLodgingExternalLinks);
       document.querySelectorAll('#lodgingFilterChips .lodging-chip').forEach(chip => {
